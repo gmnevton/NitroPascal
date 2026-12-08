@@ -597,6 +597,7 @@ function TNEDEditorHighlightSettings.Read(const ARoot: TJSONNode): Boolean;
 var
   Root, Node: TJSONNode;
   idx: Integer;
+  TypeStr: String;
   Keyword: UTF8String;
   KeywordKind: TNEDStructuralFrameKindEnum;
   KeywordRole: TNEDParserKeywordRoleEnum;
@@ -647,7 +648,9 @@ begin
       idx := Length(FCommentsDelimiters);
       SetLength(FCommentsDelimiters, idx + 1);
       //
-      FCommentsDelimiters[idx].&Type := TNEDEditorDelimiterPair.StringToEditorCommentType(ARoot.Document.NodeAsString(Root, 'Type', ''));
+      TypeStr := ARoot.Document.NodeAsString(Root, 'Type', '');
+      FCommentsDelimiters[idx].&Type := TNEDEditorDelimiterPair.StringToEditorCommentType(TypeStr);
+      TypeStr := '';
       FCommentsDelimiters[idx].StartDelimiter := ARoot.Document.NodeAsString(Root, 'StartDelimiter', '');
       FCommentsDelimiters[idx].EndDelimiter := ARoot.Document.NodeAsString(Root, 'EndDelimiter', '');
       FCommentsDelimiters[idx].CanNest := ARoot.Document.NodeAsBoolean(Root, 'CanNest', False);
@@ -659,7 +662,9 @@ begin
   //
   Root := ARoot.FindNode('DirectiveDelimiter', [jtObject]);
   if Root <> Nil then begin
-    FDirectiveDelimiter.&Type := TNEDEditorDelimiterPair.StringToEditorCommentType(ARoot.Document.NodeAsString(Root, 'Type', ''));
+    TypeStr := ARoot.Document.NodeAsString(Root, 'Type', '');
+    FDirectiveDelimiter.&Type := TNEDEditorDelimiterPair.StringToEditorCommentType(TypeStr);
+    TypeStr := '';
     FDirectiveDelimiter.StartDelimiter := ARoot.Document.NodeAsString(Root, 'StartDelimiter', '');
     FDirectiveDelimiter.EndDelimiter := ARoot.Document.NodeAsString(Root, 'EndDelimiter', '');
     FDirectiveDelimiter.CanNest := ARoot.Document.NodeAsBoolean(Root, 'CanNest', False);
@@ -669,7 +674,9 @@ begin
   //
   Root := ARoot.FindNode('CompilerVariableDelimiter', [jtObject]);
   if Root <> Nil then begin
-    FCompilerVariableDelimiter.&Type := TNEDEditorDelimiterPair.StringToEditorCommentType(ARoot.Document.NodeAsString(Root, 'Type', ''));
+    TypeStr := ARoot.Document.NodeAsString(Root, 'Type', '');
+    FCompilerVariableDelimiter.&Type := TNEDEditorDelimiterPair.StringToEditorCommentType(TypeStr);
+    TypeStr := '';
     FCompilerVariableDelimiter.StartDelimiter := ARoot.Document.NodeAsString(Root, 'StartDelimiter', '');
     FCompilerVariableDelimiter.EndDelimiter := ARoot.Document.NodeAsString(Root, 'EndDelimiter', '');
     FCompilerVariableDelimiter.CanNest := ARoot.Document.NodeAsBoolean(Root, 'CanNest', False);

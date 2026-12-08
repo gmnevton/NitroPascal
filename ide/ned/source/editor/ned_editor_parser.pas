@@ -76,7 +76,7 @@ type
     peEnd
   );
 
-  TNEDStructuralFrame = record
+  TNEDStructuralFrame = packed record
     Kind: TNEDStructuralFrameKindEnum;
     Name: UTF8String;
     ScopeID: Cardinal;
@@ -84,7 +84,7 @@ type
     StartColumn: Integer;
   end;
 
-  TNEDStructuralStack = record
+  TNEDStructuralStack = packed record
   private
     FFrames: Array of TNEDStructuralFrame;
     //
@@ -103,7 +103,7 @@ type
     property Frames[AIndex: Integer]: TNEDStructuralFrame read GetFrame;
   end;
 
-  TNEDStructuralState = record
+  TNEDStructuralState = packed record
     Stack: TNEDStructuralStack;
     CurrentConstruct: TNEDStructuralFrameKindEnum;
     Expectation: TNEDParserExpectationEnum;
@@ -170,7 +170,7 @@ type
     OwnerSymbol: TNEDSymbol;
   end;
 
-  TNEDSemanticState = record
+  TNEDSemanticState = packed record
     CurrentScopeID: Cardinal;
     CurrentSymbolID: Cardinal;
     CurrentTypeID: Cardinal;
@@ -178,7 +178,7 @@ type
 
 { Complete parser state }
 
-  TNEDParserState = record
+  TNEDParserState = packed record
     Lexical: TNEDLexicalState;
     Structural: TNEDStructuralState;
     Semantic: TNEDSemanticState;
@@ -226,13 +226,13 @@ type
     cekBlock
   );
 
-  TNEDCodeElement = record
+  TNEDCodeElement = packed record
     Kind: TNEDCodeElementKindEnum;
 
     SourceRange: TNEDSourceRange;
   end;
 
-  TNEDSymbolReference = record
+  TNEDSymbolReference = packed record
     SymbolID: Cardinal;
 
     SourceRange: TNEDSourceRange;
@@ -240,7 +240,7 @@ type
 
 { Line context }
 
-  TNEDLineContext = record
+  TNEDLineContext = packed record
     InState: TNEDParserState;
     OutState: TNEDParserState;
 
@@ -391,10 +391,10 @@ type
     function CalculateStateID(const AState: TNEDParserState): Cardinal;
     procedure PushFrame(var AState: TNEDParserState; const AKind: TNEDStructuralFrameKindEnum; const AName: UTF8String; const ALine, AColumn: Integer);
     procedure PopFrame(var AState: TNEDParserState);
-    procedure ProcessKeyword(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; AAnalysis: TNEDLineAnalysis);
-    procedure ProcessIdentifier(const AToken: TNEDTextToken; var AState: TNEDParserState; AAnalysis: TNEDLineAnalysis);
-    procedure ProcessOperator(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; AAnalysis: TNEDLineAnalysis);
-    procedure ProcessToken(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; AAnalysis: TNEDLineAnalysis);
+    procedure ProcessKeyword(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+    procedure ProcessIdentifier(const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+    procedure ProcessOperator(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+    procedure ProcessToken(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
     procedure UpdateExpectation(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState);
   public
     constructor Create;
@@ -404,7 +404,7 @@ type
     //
     class function InitialState: TNEDParserState; static;
     //
-    procedure ParseRange(const AText: UTF8String; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; out AAnalysis: TNEDLineAnalysis);
+    procedure ParseRange(const AText: UTF8String; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
     function StatesEqual(const ALeft, ARight: TNEDParserState): Boolean;
     //
     property Config: TNEDParserConfig read FConfig;
@@ -1142,14 +1142,13 @@ begin
   Result.StateID := 0;
 end;
 
-procedure TNEDParser.ParseRange(const AText: UTF8String; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; out AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ParseRange(const AText: UTF8String; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
 var
   I: Integer;
   Frame: TNEDStructuralFrame;
   Token: TNEDTextToken;
   State: TNEDParserState;
 begin
-  AAnalysis := TNEDLineAnalysis.Create;
   AAnalysis.Clear;
   AAnalysis.Context.InState := AInState;
 
@@ -1157,7 +1156,7 @@ begin
   Include(AAnalysis.Context.Flags, lcfContextDependsOnPreviousLine);
 
   for I := 0 to ATokens.Count - 1 do begin
-    Token := ATokens[I];
+    Token := ATokens[I]^;
     if not IsInsideRange(Token, AStartOffset, AEndOffset) then
       Continue;
 
@@ -1477,7 +1476,7 @@ begin
   AState.Structural.Expectation := peNone;
 end;
 
-procedure TNEDParser.ProcessKeyword(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ProcessKeyword(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
 var
   Name: UTF8String;
   Keyword: TNEDParserKeyword;
@@ -1808,7 +1807,7 @@ begin
 *)
 end;
 
-procedure TNEDParser.ProcessIdentifier(const AToken: TNEDTextToken; var AState: TNEDParserState; AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ProcessIdentifier(const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
 begin
   // At this stage an identifier is deliberately NOT resolved to a symbol.
   // That belongs to the semantic resolver.
@@ -1835,7 +1834,7 @@ begin
   AState.Structural.Expectation := peNone;
 end;
 
-procedure TNEDParser.ProcessOperator(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ProcessOperator(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
 var
   S: UTF8String;
 begin
@@ -1902,7 +1901,7 @@ begin
   AState.Structural.Expectation := peExpression;
 end;
 
-procedure TNEDParser.ProcessToken(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ProcessToken(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
 begin
   case AToken.Kind of
     ttkKeyword: begin

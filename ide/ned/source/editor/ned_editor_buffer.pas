@@ -85,7 +85,8 @@ type
     opInsert,
     opDeleteDEL,
     opDeleteBKSP,
-    opReplace
+    opReplace,
+    opProgress
   );
 
   TNEDEditOperation = record
@@ -270,16 +271,19 @@ type
 
   TNEDDocumentAnalyzer = class
   private
+    FDocument: TNEDCustomDocument;
     FLexer: TNEDLexer;
     FTexer: TNEDTexer;
     FParser: TNEDParser;
+    //
+    Analysis: TNEDLineAnalysis;
   public
-    constructor Create;
+    constructor Create(const ADocument: TNEDCustomDocument); reintroduce;
     destructor Destroy; override;
     //
     procedure AnalyzeDocument(ADocument: TNEDCustomDocument);
     procedure AnalyzeRange(ADocument: TNEDCustomDocument; ALineFrom, ALineTo: Integer);
-    procedure AnalyzeLine(ADocument: TNEDCustomDocument; ALine: Integer; const AInState: TNEDParserState); //; out AAnalysis: TNEDLineAnalysis);
+    procedure AnalyzeLine(ADocument: TNEDCustomDocument; ALine: Integer; AInState: TNEDParserState); //; out AAnalysis: TNEDLineAnalysis);
     //
     property Lexer: TNEDLexer read FLexer;
     property Texer: TNEDTexer read FTexer;
@@ -315,7 +319,8 @@ type
     dcLoad,
     dcReload,
     dcReset,
-    dcDocumentProperties
+    dcDocumentProperties,
+    dcDocumentProcessing
   );
 
   // detailed change notification
@@ -330,6 +335,12 @@ type
 
     // affected line range
     LinesRange: TNEDTextRange;
+
+    // progress
+    ProgressMessage: String;
+    ProgressMin: Integer;
+    ProgressMax: Integer;
+    ProgressPos: Integer;
 
     // optional sender
     Sender: TObject;
@@ -350,6 +361,7 @@ type
     FOnLineInserted: TNEDDocumentChangedEvent;
     FOnLineDeleted: TNEDDocumentChangedEvent;
     FOnLineChanged: TNEDDocumentChangedEvent;
+    FOnProcessingProgress: TNEDDocumentChangedEvent;
   protected
     // character-level change
     procedure DoDocumentChanged(const Change: TNEDDocumentChangeInfo); virtual;
@@ -360,6 +372,8 @@ type
     // full document operations
     procedure DoDocumentReloaded; virtual;
     procedure DoDocumentReset; virtual;
+    // progress notification
+    procedure DoProcessingProgress(const ProgressMessage: String; const ProgressMin, ProgressMax, ProgressPos: Integer); virtual;
   public
     constructor Create(const ADocument: TNEDCustomDocument); reintroduce;
     destructor Destroy; override;
@@ -382,12 +396,15 @@ type
     // full document notifications
     procedure DocumentReloaded; virtual;
     procedure DocumentReset; virtual;
+    // progress notification
+    procedure ProcessingProgress(const ProgressMessage: String; const ProgressMin, ProgressMax, ProgressPos: Integer); virtual;
     //
     property Enabled: Boolean read FEnabled write FEnabled;
     property OnDocumentChanged: TNEDDocumentChangedEvent read FOnDocumentChanged write FOnDocumentChanged;
     property OnLineInserted: TNEDDocumentChangedEvent read FOnLineInserted write FOnLineInserted;
     property OnLineDeleted: TNEDDocumentChangedEvent read FOnLineDeleted write FOnLineDeleted;
     property OnLineChanged: TNEDDocumentChangedEvent read FOnLineChanged write FOnLineChanged;
+    property OnProcessingProgress: TNEDDocumentChangedEvent read FOnProcessingProgress write FOnProcessingProgress;
   end;
 
 { TNEDCustomDocument }
@@ -435,6 +452,7 @@ type
     procedure NotifyLineInserted(LineIndex, MoveCursorToLine: Integer);
     procedure NotifyLineDeleted(const Operation: TNEDEditOperationKindEnum; LineIndex: Integer);
     procedure NotifyLineChanged(const Operation: TNEDEditOperationKindEnum; LineIndex: Integer);
+    procedure NotifyProgress(const ProgressMessage: String; const ProgressMin, ProgressMax, ProgressPos: Integer);
     //
     //function FindPiece(Position: Integer; out PieceIndex: Integer; out PieceOffset: Integer): Boolean;
     // position conversion
@@ -544,6 +562,9 @@ type
   TNEDEditorBuffer = class(TNEDCustomDocument);
 
 implementation
+
+uses
+  Forms;
 
 function IfThen(const Cond: Boolean; const TrueValue: Integer; const FalseValue: Integer = 0): Integer; inline;
 begin
@@ -1105,16 +1126,21 @@ end;
 
 constructor TNEDDocumentAnalyzer.Create;
 begin
+  inherited Create;
+  FDocument := ADocument;
   FLexer := TNEDLexer.Create;
   FTexer := TNEDTexer.Create(FLexer);
   FParser := TNEDParser.Create;
+  Analysis := Nil;
 end;
 
 destructor TNEDDocumentAnalyzer.Destroy;
 begin
+  Analysis := Nil;
   FParser.Free;
   FTexer.Free;
   FLexer.Free;
+  FDocument := Nil;
   inherited;
 end;
 
@@ -1133,20 +1159,38 @@ begin
   else
     State := TNEDParser.InitialState;
   //
-  FTexer.Init;
-  for I := ALineFrom to ALineTo do begin
-    AnalyzeLine(ADocument, I, State);
-    State := ADocument.LineProperties[I].Analysis.Context.OutState;
+  FTexer.Clear;
+  try
+    Analysis := TNEDLineAnalysis.Create;
+    //
+    try
+      FDocument.NotifyProgress('Analyzing', ALineFrom, ALineTo, 0);
+      Application.ProcessMessages;
+      for I := ALineFrom to ALineTo do begin
+        AnalyzeLine(ADocument, I, State);
+        State := ADocument.LineProperties[I].Analysis.Context.OutState;
+        FDocument.NotifyProgress('Analyzing', ALineFrom, ALineTo, I);
+        Application.ProcessMessages;
+      end;
+    finally
+      FDocument.NotifyProgress('', -1, -1, -1);
+      Application.ProcessMessages;
+    end;
+  finally
+    FTexer.Clear;
+    Analysis.Free;
   end;
 end;
 
-procedure TNEDDocumentAnalyzer.AnalyzeLine(ADocument: TNEDCustomDocument; ALine: Integer; const AInState: TNEDParserState); //; out AAnalysis: TNEDLineAnalysis);
+procedure TNEDDocumentAnalyzer.AnalyzeLine(ADocument: TNEDCustomDocument; ALine: Integer; AInState: TNEDParserState); //; out AAnalysis: TNEDLineAnalysis);
 var
   Props: TNEDLineProperties;
   LineText: UTF8String;
-  Analysis: TNEDLineAnalysis;
 //  Context: TNEDLineContext;
 begin
+  if Analysis = Nil then
+    Exit;
+  //
   Props := ADocument.LineProperties[ALine];
   // lfDirty - requires layout recalculation
   // lfSyntaxDirty - requires syntax reparse
@@ -1154,18 +1198,13 @@ begin
     Exit;
 
   LineText := ADocument.GetLineText(ALine);
-  FTexer.SetText(ALine, LineText);
+  FTexer.SetText(ALine, LineText, AInState.Lexical);
   FTexer.Tex;
+  AInState.Lexical := FTexer.Lexer.State;
 
-  Analysis := Nil;
-  try
-    FParser.ParseRange(LineText, FTexer.Tokens, 0, Length(LineText), AInState, Analysis);
-    Props.Analysis := Analysis;
-    Props.Analysis.Tokens.Assign(FTexer.Tokens);
-  finally
-    if Analysis <> Nil then
-      Analysis.Free;
-  end;
+  FParser.ParseRange(LineText, FTexer.Tokens.List, 0, Length(LineText), AInState, Analysis);
+  Props.Analysis := Analysis;
+  Props.Analysis.Tokens.Assign(FTexer.Tokens.List);
 end;
 
 { TNEDStringList }
@@ -1304,6 +1343,33 @@ begin
   // default implementation
 end;
 
+procedure TNEDDocumentObserver.DoProcessingProgress(const ProgressMessage: String; const ProgressMin, ProgressMax, ProgressPos: Integer);
+var
+  Change: TNEDDocumentChangeInfo;
+begin
+  FillChar(Change, SizeOf(Change), 0);
+
+  Change.Kind := dcDocumentProcessing;
+  Change.Operation := opProgress;
+  Change.Position.Line := -1;
+  Change.Position.Column := -1;
+  Change.DeletedLength := -1;
+  Change.InsertedLength := -1;
+  Change.LinesRange.StartPos.Line := -1;
+  Change.LinesRange.StartPos.Column := -1;
+  Change.LinesRange.EndPos.Line := -1;
+  Change.LinesRange.EndPos.Column := -1;
+  Change.ProgressMessage := ProgressMessage;
+  Change.ProgressMin := ProgressMin;
+  Change.ProgressMax := ProgressMax;
+  Change.ProgressPos := ProgressPos;
+
+  if Assigned(FOnProcessingProgress) then
+    FOnProcessingProgress(Change);
+
+  Change.ProgressMessage := '';
+end;
+
 procedure TNEDDocumentObserver.BeginUpdate;
 begin
   Inc(FUpdateLock);
@@ -1425,6 +1491,17 @@ begin
   DoDocumentReset;
 end;
 
+procedure TNEDDocumentObserver.ProcessingProgress(const ProgressMessage: String; const ProgressMin, ProgressMax, ProgressPos: Integer);
+begin
+  if not FEnabled then
+    Exit;
+
+  if IsUpdating then
+    Exit;
+
+  DoProcessingProgress(ProgressMessage, ProgressMin, ProgressMax, ProgressPos);
+end;
+
 { TNEDCustomDocument }
 
 constructor TNEDCustomDocument.Create;
@@ -1440,7 +1517,7 @@ begin
   FEncoding := TEncoding.UTF8;
   FLines := TNEDStringList.Create;
   FLines.SetEncoding(FEncoding);
-  FDocumentAnalyzer := TNEDDocumentAnalyzer.Create;
+  FDocumentAnalyzer := TNEDDocumentAnalyzer.Create(Self);
   FObservers := TList<TNEDDocumentObserver>.Create;
 
   FUndo := TStack<TNEDEditOperation>.Create;
@@ -1594,6 +1671,17 @@ begin
 
   for Observer in FObservers do
     Observer.LineChanged(Operation, LineIndex);
+end;
+
+procedure TNEDCustomDocument.NotifyProgress(const ProgressMessage: String; const ProgressMin, ProgressMax, ProgressPos: Integer);
+var
+  Observer: TNEDDocumentObserver;
+begin
+  if IsUpdating then
+    Exit;
+
+  for Observer in FObservers do
+    Observer.ProcessingProgress(ProgressMessage, ProgressMin, ProgressMax, ProgressPos);
 end;
 
 function TNEDCustomDocument.FindLine(Position: Integer; out LineIndex, Column: Integer): Boolean;
@@ -1904,6 +1992,7 @@ end;
 
 procedure TNEDCustomDocument.Reload;
 begin
+//  NotifyObservers(TNEDTextRange.LineColumn(0, 0, FLines.Count - 1, 0), dcDocumentProperties, opNone, 0, FLength);
   FDocumentAnalyzer.AnalyzeDocument(Self);
   NotifyObservers(TNEDTextRange.LineColumn(0, 0, FLines.Count - 1, 0), dcReload, opNone, 0, FLength);
 end;

@@ -1,4 +1,4 @@
-//
+﻿//
 // Nitro EDitor
 // version 1.0
 //
@@ -19,6 +19,29 @@ uses
   Generics.Collections,
   ned_editor_lexer,
   ned_editor_types;
+
+
+// SOURCE
+//   │
+//   ▼
+// 1. LEXICAL LEVEL
+//   │
+// tokens
+//   │
+//   ▼
+// 2. SYNTACTIC LEVEL
+//   │
+// statements / expressions / declarations / constructs
+//   │
+//   ▼
+// 3. STRUCTURAL LEVEL
+//   │
+// scopes / nesting / blocks / declarations
+//   │
+//   ▼
+// 4. SEMANTIC LEVEL
+//   │
+// symbols / types / references / dependencies
 
 type
   TNEDTextTokenKindEnum = (
@@ -51,34 +74,58 @@ type
 
   TNEDTextLineBreakStyleEnum = (tlbsNone, tlbsCR, tlbsLF, tlbsCRLF);
 
-  TNEDTokenFormat = record
-    StyleID: Integer;
+  TNEDTokenFormat = packed record
+    StyleID: Integer; // index of highlighter color style
     //Font: TFont;
-    FontBackground: TColor;
-    FontForeground: TColor;
-    FontStyle: TFontStyles;
+    //FontBackground: TColor;
+    //FontForeground: TColor;
+    //FontStyle: TFontStyles;
     TextAlignment: TVerticalAlignment; // vtop, vcenter, vbottom
     WordBreak: Boolean; // this character token is a line break
     WordWrap: Boolean; // internal; wrap line in this place while rendering
-    LineBreak: String; // oryginal line break
-    LineBreakType: TNEDTextLineBreakStyleEnum;
+    //LineBreak: String; // oryginal line break
+    //OriginalLineBreakType: TNEDTextLineBreakStyleEnum;
+    //LineBreakType: TNEDTextLineBreakStyleEnum;
     LetterSpacing: Integer;
     WordSpacing: Integer;
     TextIndentation: Integer;
   end;
+  PNEDTokenFormat = TNEDTokenFormat;
 
-  TNEDTextToken = record
+  TNEDTextToken = packed record
   public
     Kind: TNEDTextTokenKindEnum;
     Offset: Integer;
     Length: Integer;
-    Format: TNEDTokenFormat;
+    //Format: TNEDTokenFormat;
+    FormatID: Integer;
     //
     //procedure SetFormat(const Value: TNEDTokenFormat);
   end;
   PNEDTextToken = ^TNEDTextToken;
 
-  TNEDTextTokenList = TList<TNEDTextToken>;
+  TNEDTextTokenList = TList<PNEDTextToken>;
+
+  TNEDTokenFormatCache = class
+  private
+    FFormats: TList<PNEDTokenFormat>;
+    FBuckets: TObjectDictionary<Cardinal, TList<Integer>>;
+    //
+    function GetCount: Integer;
+    function HashFormat(const AFormat: TNEDTokenFormat): Cardinal;
+    function SameFormat(const A, B: TNEDTokenFormat): Boolean;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    //
+    procedure Clear;
+    //
+    function Add(const AFormat: TNEDTokenFormat): Integer;
+    function Find(const AFormat: TNEDTokenFormat): Integer;
+    function Get(const AFormatID: Integer): TNEDTokenFormat;
+    //
+    property Count: Integer read GetCount;
+  end;
 
 { Keyword collection }
 
@@ -135,7 +182,7 @@ type
     FTokens: TNEDTextTokenList;
     //
     function GetCount: Integer;
-    function GetToken(const AIndex: Integer): TNEDTextToken;
+    function GetToken(const AIndex: Integer): PNEDTextToken;
   public
     constructor Create;
     destructor Destroy; override;
@@ -144,10 +191,12 @@ type
     procedure Assign(const ATokensList: TNEDTextTokenList);
     //
     procedure Add(const AKind: TNEDTextTokenKindEnum; const AOffset, ALength: Integer);
-    procedure SetTokenFormat(AIndex: Integer; const AFormat: TNEDTokenFormat);
+    //procedure SetTokenFormat(AIndex: Integer; const AFormat: TNEDTokenFormat);
+    //procedure SetTokenFormat(AIndex: Integer; const AFormatID: Integer);
     //
     property Count: Integer read GetCount;
-    property Tokens[const AIndex: Integer]: TNEDTextToken read GetToken;
+    property Tokens[const AIndex: Integer]: PNEDTextToken read GetToken;
+    property List: TNEDTextTokenList read FTokens;
   end;
 
   TNEDTexerConfig = class
@@ -256,7 +305,7 @@ type
     //
     FLine: Integer;
     FText: UTF8String;
-    FTokens: TNEDTextTokenList;
+    FTokens: TNEDLineTokens; // TNEDTextTokenList;
     //
     FCurrentOffset: Integer;
     //
@@ -299,10 +348,10 @@ type
     constructor Create(const ALexer: TNEDLexer);
     destructor Destroy; override;
     //
-    procedure Init;
+    procedure Clear;
     procedure Reset;
     //
-    procedure SetText(const ALine: Integer; const AText: UTF8String);
+    procedure SetText(const ALine: Integer; const AText: UTF8String; const AInState: TNEDLexicalState);
     procedure Tex;
     //
     property Text: UTF8String read FText;
@@ -310,7 +359,8 @@ type
     property Lexer: TNEDLexer read FLexer;
     property Config: TNEDTexerConfig read FConfig;
     //
-    property Tokens: TNEDTextTokenList read FTokens;
+    //property Tokens: TNEDTextTokenList read FTokens;
+    property Tokens: TNEDLineTokens read FTokens;
   end;
 
 implementation
@@ -321,6 +371,128 @@ implementation
 //begin
 //  Self.Format := Value;
 //end;
+
+{ TNEDTokenFormatCache }
+
+constructor TNEDTokenFormatCache.Create;
+begin
+  inherited Create;
+  FFormats := TList<TNEDTokenFormat>.Create;
+  FBuckets := TObjectDictionary<Cardinal, TList<Integer>>.Create([doOwnsValues]);
+end;
+
+destructor TNEDTokenFormatCache.Destroy;
+begin
+  FBuckets.Free;
+  FFormats.Free;
+  inherited Destroy;
+end;
+
+function TNEDTokenFormatCache.GetCount: Integer;
+begin
+  Result := FFormats.Count;
+end;
+
+function TNEDTokenFormatCache.HashFormat(const AFormat: TNEDTokenFormat): Cardinal;
+begin
+  Result := 2166136261;
+  {$Q-}
+  Result := (Result xor Cardinal(AFormat.StyleID)) * 16777619;
+  Result := (Result xor Cardinal(Ord(AFormat.TextAlignment))) * 16777619;
+  Result := (Result xor Cardinal(Ord(AFormat.WordBreak))) * 16777619;
+  Result := (Result xor Cardinal(Ord(AFormat.WordWrap))) * 16777619;
+  //Result := (Result xor Cardinal(Ord(AFormat.LineBreakType))) * 16777619;
+  Result := (Result xor Cardinal(AFormat.LetterSpacing)) * 16777619;
+  Result := (Result xor Cardinal(AFormat.WordSpacing)) * 16777619;
+  Result := (Result xor Cardinal(AFormat.TextIndentation)) * 16777619;
+  {$Q+}
+end;
+
+function TNEDTokenFormatCache.SameFormat(const A, B: TNEDTokenFormat): Boolean;
+begin
+  Result :=
+    (A.StyleID = B.StyleID) and
+    (A.TextAlignment = B.TextAlignment) and
+    (A.WordBreak = B.WordBreak) and
+    (A.WordWrap = B.WordWrap) and
+    //(A.LineBreak = B.LineBreak) and
+    //(A.LineBreakType = B.LineBreakType) and
+    (A.LetterSpacing = B.LetterSpacing) and
+    (A.WordSpacing = B.WordSpacing) and
+    (A.TextIndentation = B.TextIndentation);
+end;
+
+procedure TNEDTokenFormatCache.Clear;
+begin
+  FFormats.Clear;
+  FBuckets.Clear;
+end;
+
+function TNEDTokenFormatCache.Add(const AFormat: TNEDTokenFormat): Integer;
+var
+  Hash: Cardinal;
+  Bucket: TList<Integer>;
+  I: Integer;
+begin
+  Hash := HashFormat(AFormat);
+
+  if FBuckets.TryGetValue(Hash, Bucket) then begin
+    for I := 0 to Bucket.Count - 1 do begin
+      if SameFormat(FFormats[Bucket[I]], AFormat) then begin
+        Result := Bucket[I];
+        Exit;
+      end;
+    end;
+  end
+  else begin
+    Bucket := TList<Integer>.Create;
+    FBuckets.Add(Hash, Bucket);
+  end;
+
+  // new unique format
+  Result := FFormats.Add(AFormat);
+
+  Bucket.Add(Result);
+end;
+
+function TNEDTokenFormatCache.Find(const AFormat: TNEDTokenFormat): Integer;
+var
+  Hash: Cardinal;
+  Bucket: TList<Integer>;
+  I: Integer;
+  FormatID: Integer;
+begin
+  Result := -1;
+
+  Hash := HashFormat(AFormat);
+
+  if not FBuckets.TryGetValue(Hash, Bucket) then
+    Exit;
+
+  for I := 0 to Bucket.Count - 1 do begin
+    FormatID := Bucket[I];
+
+    if SameFormat(FFormats[FormatID], AFormat) then begin
+      Result := FormatID;
+      Exit;
+    end;
+  end;
+end;
+
+function TNEDTokenFormatCache.Get(const AFormatID: Integer): TNEDTokenFormat;
+begin
+  if (AFormatID < 0) or (AFormatID > GetCount - 1) then begin
+    Result.StyleID := -1;
+    Result.TextAlignment := taAlignTop;
+    Result.WordBreak := False;
+    Result.WordWrap := False;
+    Result.LetterSpacing := -1;
+    Result.WordSpacing := -1;
+    Result.TextIndentation := -1;
+  end
+  else
+    Result := FFormats[AFormatID];
+end;
 
 { TNEDTextSet }
 
@@ -546,48 +718,79 @@ begin
 end;
 
 procedure TNEDLineTokens.Clear;
+var
+  i: Integer;
+  Token: PNEDTextToken;
 begin
+  for i := 0 to FTokens.Count - 1 do begin
+    Token := FTokens.Items[i];
+    FTokens.Items[i] := Nil;
+    if Assigned(Token) then begin
+      FillChar(Token^, SizeOf(TNEDTextToken), 0);
+      Dispose(Token);
+    end;
+  end;
+
   FTokens.Clear;
 end;
 
 procedure TNEDLineTokens.Assign(const ATokensList: TNEDTextTokenList);
 var
   i: Integer;
+  Token, NewToken: PNEDTextToken;
 begin
   Clear;
-  for i := 0 to ATokensList.Count - 1 do
-    FTokens.Add(ATokensList.Items[i]);
+  for i := 0 to ATokensList.Count - 1 do begin
+    Token := ATokensList.Items[i];
+    // make a copy of the token
+    New(NewToken);
+    NewToken^.Kind := Token^.Kind;
+    NewToken^.Offset := Token^.Offset;
+    NewToken^.Length := Token^.Length;
+    NewToken^.FormatID := Token^.FormatID;
+    FTokens.Add(NewToken);
+  end;
 end;
 
 procedure TNEDLineTokens.Add(const AKind: TNEDTextTokenKindEnum; const AOffset, ALength: Integer);
 var
-  Token: TNEDTextToken;
+  Token: PNEDTextToken;
 begin
-//  New(Token);
-  FillChar(Token, SizeOf(TNEDTextToken), 0);
+  New(Token);
+//  FillChar(Token^, SizeOf(TNEDTextToken), 0);
 
-  Token.Kind := AKind;
-  Token.Offset := AOffset;
-  Token.Length := ALength;
+  Token^.Kind := AKind;
+  Token^.Offset := AOffset;
+  Token^.Length := ALength;
+  Token^.FormatID := -1;
 
   FTokens.Add(Token);
 end;
 
-procedure TNEDLineTokens.SetTokenFormat(AIndex: Integer; const AFormat: TNEDTokenFormat);
-var
-  Token: TNEDTextToken;
-begin
-  Token := FTokens.Items[AIndex];
-  Token.Format := AFormat;
-  FTokens.Items[AIndex] := Token;
-end;
+//procedure TNEDLineTokens.SetTokenFormat(AIndex: Integer; const AFormat: TNEDTokenFormat);
+//var
+//  Token: TNEDTextToken;
+//begin
+//  Token := FTokens.Items[AIndex]^;
+//  Token.Format := AFormat;
+//  //FTokens.Items[AIndex] := Token;
+//end;
+
+//procedure TNEDLineTokens.SetTokenFormat(AIndex: Integer; const AFormatID: Integer);
+//var
+//  Token: TNEDTextToken;
+//begin
+//  Token := FTokens.Items[AIndex]^;
+//  Token.FormatID := AFormatID;
+//  //FTokens.Items[AIndex] := Token;
+//end;
 
 function TNEDLineTokens.GetCount: Integer;
 begin
   Result := FTokens.Count;
 end;
 
-function TNEDLineTokens.GetToken(const AIndex: Integer): TNEDTextToken;
+function TNEDLineTokens.GetToken(const AIndex: Integer): PNEDTextToken;
 begin
   Result := FTokens.Items[AIndex];
 end;
@@ -838,7 +1041,8 @@ begin
   inherited Create;
   FLexer := ALexer;
   FConfig := TNEDTexerConfig.Create;
-  FTokens := TNEDTextTokenList.Create;
+  //FTokens := TNEDTextTokenList.Create;
+  FTokens := TNEDLineTokens.Create;
 
   FLine := 0;
   FText := '';
@@ -852,7 +1056,7 @@ begin
   inherited Destroy;
 end;
 
-procedure TNEDTexer.Init;
+procedure TNEDTexer.Clear;
 begin
   FLine := 0;
   FText := '';
@@ -874,13 +1078,14 @@ begin
   FLexer.SetText(1, '');
 end;
 
-procedure TNEDTexer.SetText(const ALine: Integer; const AText: UTF8String);
+procedure TNEDTexer.SetText(const ALine: Integer; const AText: UTF8String; const AInState: TNEDLexicalState);
 begin
   FLine := ALine;
   FText := AText;
   FCurrentOffset := 1;
 //  FTokens.Clear;
 //  FLexer.SetText(ALine + 1, AText);
+  FLexer.SetState(AInState);
 end;
 
 function TNEDTexer.IsWhitespace(AChar: UTF8Char): Boolean;
@@ -966,19 +1171,21 @@ begin
 end;
 
 procedure TNEDTexer.AddToken(const AKind: TNEDTextTokenKindEnum; const AOffset, ALength: Integer);
-var
-  Token: TNEDTextToken;
+//var
+//  Token: TNEDTextToken;
 begin
   if ALength <= 0 then
     Exit;
 
-  FillChar(Token, SizeOf(Token), 0);
+//  FillChar(Token, SizeOf(Token), 0);
+//
+//  Token.Kind := AKind;
+//  Token.Offset := AOffset;
+//  Token.Length := ALength;
 
-  Token.Kind := AKind;
-  Token.Offset := AOffset;
-  Token.Length := ALength;
+//  FTokens.Add(Token);
 
-  FTokens.Add(Token);
+  FTokens.Add(AKind, AOffset, ALength);
 end;
 
 procedure TNEDTexer.TexWhitespace;

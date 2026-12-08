@@ -265,6 +265,7 @@ begin
     //
     Buffer.LoadFromFile(FilePath);
     Editor := View.NewEditor(Buffer, Info);
+    Editor.Invalidate;
     //
     //Buffer.LoadFromFile(FilePath);
     Buffer.Reload; // send notification to the attached editor

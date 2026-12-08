@@ -233,6 +233,7 @@ type
     procedure WMAfterShow(var Msg: TMessage); message WM_AFTERSHOW;
     procedure CMDialogKey(var Msg: TCMDialogKey); message CM_DIALOGKEY; // grab TAB key before delphi can still it and switch it off
     procedure WMEditorInfoDetails(var Msg: TMessage); message CM_NED_EDITORINFO_DETAILS;
+    procedure WMEditorInfoProgress(var Msg: TMessage); message CM_NED_EDITORINFO_PROGRESS;
     procedure WMWindowSwitch(var Msg: TMessage); message CM_NED_WINDOW_SWITCH;
     procedure WMClearWorkspace(var Msg: TMessage); message WM_NED_CLEAR_WORKSPACE;
     //
@@ -505,6 +506,57 @@ begin
       txtFileEditPosition.Caption := 'Line: ' + IntToStr(EditorInfoDetails.Line) + ' / ' + IntToStr(EditorInfoDetails.Lines) + ', Column: ' + IntToStr(EditorInfoDetails.Column);
       txtStatus.Caption := EditorInfoDetails.Status;
       sliFileZoom.Value := EditorInfoDetails.Zoom;
+    except
+    end;
+  end;
+  Msg.Result := 1;
+end;
+
+procedure TNEDMainForm.WMEditorInfoProgress(var Msg: TMessage);
+
+  function CalculateProgress(Progress: TNEDEditorInfoProgress): Integer;
+  begin
+    if Progress.ProgressMax = Progress.ProgressMin then
+      Exit(0);
+
+    if Progress.ProgressPos = Progress.ProgressMax then
+      Exit(100);
+
+    if Progress.ProgressMax - Progress.ProgressMin = 0 then
+      Exit(0);
+
+    Result := Round((Progress.ProgressPos - Progress.ProgressMin) / (Progress.ProgressMax - Progress.ProgressMin) * 100);
+    if Result < 0 then
+      Result := 0
+    else if Result > 100 then
+      Result := 100;
+  end;
+
+var
+  EditorInfoProgress: PNEDEditorInfoProgress;
+  value: Integer;
+begin
+  if Msg.WParam = 0 then begin
+    sepStatus.Visible := False;
+    txtStatus.Visible := False;
+    barStatus.Visible := False;
+    txtStatus.Caption := '---';
+    barStatus.Value := 0;
+  end
+  else begin
+    try
+      EditorInfoProgress := PNEDEditorInfoProgress(Msg.LParam);
+      //
+      sepStatus.Visible := True;
+      txtStatus.Visible := True;
+      barStatus.Visible := True;
+      //
+      value := CalculateProgress(EditorInfoProgress^);
+      if Length(EditorInfoProgress.StatusText) = 0 then
+        txtStatus.Caption := 'Processing: ' + IntToStr(value) + '%'
+      else
+        txtStatus.Caption := EditorInfoProgress.StatusText + ': ' + IntToStr(value) + '%';
+      barStatus.Value := value;
     except
     end;
   end;

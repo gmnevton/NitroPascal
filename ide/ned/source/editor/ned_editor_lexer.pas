@@ -44,7 +44,7 @@ const
 type
   TNEDLexicalModeStack = Array[0..NEDMaxLexicalModeDepth - 1] of TNEDLexicalModeEnum;
 
-  TNEDLexicalState = record
+  TNEDLexicalState = packed record
     Mode: TNEDLexicalModeEnum;
     //
     // modes to resume when a nested mode ends
@@ -68,13 +68,13 @@ type
     CompilerVariableDepth: Integer;
   end;
 
-  TNEDSourceLocation = record
+  TNEDSourceLocation = packed record
     Line: Integer;
     Column: Integer;
     Length: Integer;
   end;
 
-  TNEDSourceRange = record
+  TNEDSourceRange = packed record
     StartPos: TNEDSourceLocation;
     EndPos: TNEDSourceLocation;
   end;
@@ -184,6 +184,7 @@ type
     procedure Reset;
 
     procedure SetText(const ALine: Integer; const AText: UTF8String);
+    procedure SetState(const AState: TNEDLexicalState);
 
     function NextChar(out AChar: UTF8Char): Boolean;
     function PeekChar(AOffset: Integer = 1): UTF8Char;
@@ -871,6 +872,29 @@ begin
   Reset;
   FLine := ALine;
   FTokenStartLine := ALine;
+end;
+
+procedure TNEDLexer.SetState(const AState: TNEDLexicalState);
+begin
+  FState.Mode                         := AState.Mode;
+  FState.ModeStack                    := AState.ModeStack;
+  FState.ModeDepth                    := AState.ModeDepth;
+  //
+  FState.StringDelimiter              := AState.StringDelimiter;
+  //
+  FState.CommentKind                  := AState.CommentKind;
+  FState.CommentEndDelimiter          := AState.CommentEndDelimiter;
+  FState.CommentCanNest               := AState.CommentCanNest;
+  FState.CommentCanBeNested           := AState.CommentCanBeNested;
+  FState.CommentDepth                 := AState.CommentDepth;
+  //
+  FState.DirectiveEndDelimiter        := AState.DirectiveEndDelimiter;
+  FState.DirectiveDepth               := AState.DirectiveDepth;
+  //
+  //FState.CompilerDirective            := AState;
+  //FState.CompilerVariableDirective    := AState;
+  FState.CompilerVariableEndDelimiter := AState.CompilerVariableEndDelimiter;
+  FState.CompilerVariableDepth        := AState.CompilerVariableDepth;
 end;
 
 function TNEDLexer.NextChar(out AChar: UTF8Char): Boolean;

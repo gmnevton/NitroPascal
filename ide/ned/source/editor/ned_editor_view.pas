@@ -628,7 +628,7 @@ type
     hsInvalid
   );
 
-  TNEDFontDetails = record
+  TNEDFontDetails = packed record
     Background: TColor;
     Foreground: TColor;
     //FontSize: Integer;
@@ -658,9 +658,6 @@ type
     destructor Destroy; override;
     procedure Assign(Source: TNEDHighlightRule);
     //
-    procedure ApplyTo(var AFormat: TNEDTokenFormat); overload;
-    procedure ApplyTo(var ADetails: TNEDFontDetails); overload;
-    //
     property Style: TNEDHighlightStyleEnum read FStyle;
     property FontBackground: TColor read FBackground write SetBackground;
     property FontForeground: TColor read FForeground write SetForeground;
@@ -687,6 +684,9 @@ type
     //
     function AddRule(const AStyle: TNEDHighlightStyleEnum; const ADefaultFont: TFont): TNEDHighlightRule;
     function FindRule(const AStyle: TNEDHighlightStyleEnum): TNEDHighlightRule;
+    function FindRuleIndex(const AStyle: TNEDHighlightStyleEnum): Integer;
+    procedure ApplyTo(const AIndex: Integer; var AFormat: TNEDTokenFormat); overload;
+    procedure ApplyTo(const AIndex: Integer; var ADetails: TNEDFontDetails); overload;
     //
     procedure SetDefaultRules(const ADefaultFont: TFont);
     //
@@ -747,7 +747,9 @@ type
   private
     FEditorControl: TNEDCustomEditorView;
     //
+    FObserver: TNEDDocumentObserver;
     FLanguageProfile: TNEDLanguageProfile;
+    FFormatCache: TNEDTokenFormatCache;
     //
     FOnHighlightToken: TNEDHighlightTokenEvent;
   private
@@ -756,7 +758,8 @@ type
     procedure SetLanguageProfile(const ALanguageProfile: TNEDLanguageProfile);
     //
     function GetBaseStyle(const AToken: TNEDTextToken): TNEDHighlightStyleEnum;
-    function GetFontDetails(const AStyle: TNEDHighlightStyleEnum): TNEDFontDetails;
+    function GetFontDetails(const AStyle: TNEDHighlightStyleEnum): TNEDFontDetails; overload;
+    function GetFontDetailsIndex(const AStyle: TNEDHighlightStyleEnum): Integer;
     function GetDefaultFormat: TNEDTokenFormat;
     function GetTokenRange(const AToken: TNEDTextToken): TNEDSourceRange;
     function RangeMatchesToken(const ARange: TNEDSourceRange; const AToken: TNEDTextToken): Boolean;
@@ -769,9 +772,19 @@ type
     constructor Create(const AParentControl: TNEDCustomEditorView); reintroduce;
     destructor Destroy; override;
     //
+    procedure AddObserver;
+    procedure RemoveObserver;
+    //
+    procedure DocumentChanged(const Change: TNEDDocumentChangeInfo);
+    procedure LineInserted(const Change: TNEDDocumentChangeInfo);
+    procedure LineDeleted(const Change: TNEDDocumentChangeInfo);
+    procedure LineChanged(const Change: TNEDDocumentChangeInfo);
+    //
     procedure Reset;
     //
     procedure Highlight(const AText: UTF8String; const AAnalysis: TNEDLineAnalysis);
+    function GetFormat(const AFormatID: Integer): TNEDTokenFormat;
+    function GetFontDetails(const AStyleID: Integer): TNEDFontDetails; overload;
     //
     property LanguageProfile: TNEDLanguageProfile read FLanguageProfile write SetLanguageProfile;
     //
@@ -863,6 +876,14 @@ type
     Version: Integer;
   end;
   PNEDEditorInfoDetails = ^TNEDEditorInfoDetails;
+
+  TNEDEditorInfoProgress = record
+    StatusText: String;
+    ProgressMin: Integer;
+    ProgressMax: Integer;
+    ProgressPos: Integer;
+  end;
+  PNEDEditorInfoProgress = ^TNEDEditorInfoProgress;
 
   TNEDCustomEditorViewFocusEnum = (vfSetFocus, vfKillFocus);
   TNEDCustomEditorViewFocusEvent = procedure (Sender: TNEDCustomEditorView; const FocusType: TNEDCustomEditorViewFocusEnum) of object;
@@ -1009,6 +1030,7 @@ type
     procedure LineInserted(const Change: TNEDDocumentChangeInfo);
     procedure LineDeleted(const Change: TNEDDocumentChangeInfo);
     procedure LineChanged(const Change: TNEDDocumentChangeInfo);
+    procedure ProcessingProgress(const Change: TNEDDocumentChangeInfo);
     procedure VerticalScroll(Sender: TObject; const Action: TNEDCustomScrollBarActionEnum; const Position: Integer);
     procedure HorizontalScroll(Sender: TObject; const Action: TNEDCustomScrollBarActionEnum; const Position: Integer);
   public
@@ -1018,6 +1040,7 @@ type
     procedure DisableAutoRange;
     procedure EnableAutoRange;
     procedure ReportEditorInfo;
+    procedure ReportProcessingProgress(const ProgressMessage: String; const ProgressMin, ProgressMax, ProgressPos: Integer);
   published
     property Document: TNEDEditorBuffer read FDocument write SetDocument;
     property Gutter: TNEDEditorGutter read FGutter;
@@ -1053,10 +1076,11 @@ type
   end;
 
 const
-  CM_NED_EDITOR_BASE     = $BE00; // max $BFFF
+  CM_NED_EDITOR_BASE     = $AE00; // max $AFFF
   //
   CM_NED_EDITORINFO_BASE = CM_NED_EDITOR_BASE + 0;
   CM_NED_EDITORINFO_DETAILS = CM_NED_EDITORINFO_BASE + 0;
+  CM_NED_EDITORINFO_PROGRESS = CM_NED_EDITORINFO_BASE + 1;
 
   CM_NED_WINDOW_BASE = CM_NED_EDITOR_BASE + 10;
   CM_NED_WINDOW_SWITCH = CM_NED_WINDOW_BASE + 0;
@@ -1069,6 +1093,9 @@ uses
   Character,
   Imm,
   Math;
+
+type
+  TNEDCustomDocumentAccess = class(TNEDCustomDocument);
 
 function IfThen(const Cond: Boolean; TrueValue: Integer; FalseValue: Integer = 0): Integer; inline;
 begin
@@ -3293,26 +3320,6 @@ begin
   FEnabled := Source.FEnabled;
 end;
 
-procedure TNEDHighlightRule.ApplyTo(var AFormat: TNEDTokenFormat);
-begin
-  if not FEnabled then
-    Exit;
-
-  AFormat.FontBackground := FBackground;
-  AFormat.FontForeground := FForeground;
-  AFormat.FontStyle := FFontStyle;
-end;
-
-procedure TNEDHighlightRule.ApplyTo(var ADetails: TNEDFontDetails);
-begin
-  if not FEnabled then
-    Exit;
-
-  ADetails.Background := FBackground;
-  ADetails.Foreground := FForeground;
-  ADetails.FontStyle := FFontStyle;
-end;
-
 procedure TNEDHighlightRule.Changed;
 begin
   if Assigned(FOnChange) then
@@ -3394,6 +3401,44 @@ begin
       Exit;
     end;
   end;
+end;
+
+function TNEDHighlightConfig.FindRuleIndex(const AStyle: TNEDHighlightStyleEnum): Integer;
+begin
+  for Result := 0 to FRules.Count - 1 do begin
+    if FRules[Result].Style = AStyle then begin
+      Exit;
+    end;
+  end;
+  Result := -1;
+end;
+
+procedure TNEDHighlightConfig.ApplyTo(const AIndex: Integer; var AFormat: TNEDTokenFormat);
+var
+  Rule: TNEDHighlightRule;
+begin
+  Rule := Rules[AIndex];
+  if not Rule.Enabled then
+    Exit;
+
+  AFormat.StyleID := AIndex;
+//  AFormat.FontBackground := FBackground;
+//  AFormat.FontForeground := FForeground;
+//  AFormat.FontStyle := FFontStyle;
+end;
+
+procedure TNEDHighlightConfig.ApplyTo(const AIndex: Integer; var ADetails: TNEDFontDetails);
+var
+  Rule: TNEDHighlightRule;
+begin
+  Rule := Rules[AIndex];
+  if not Rule.Enabled then
+    Exit;
+
+//  ADetails.StyleID := AIndex;
+  ADetails.Background := Rule.FontBackground;
+  ADetails.Foreground := Rule.FontForeground;
+  ADetails.FontStyle := Rule.FontStyle;
 end;
 
 procedure TNEDHighlightConfig.SetDefaultRules(const ADefaultFont: TFont);
@@ -3747,7 +3792,14 @@ begin
   inherited Create;
   FEditorControl := AParentControl;
   //
+  FObserver := TNEDDocumentObserver.Create(FEditorControl.Document);
+  FObserver.OnDocumentChanged := DocumentChanged;
+  FObserver.OnLineInserted := LineInserted;
+  FObserver.OnLineDeleted := LineDeleted;
+  FObserver.OnLineChanged := LineChanged;
+  //
   FLanguageProfile := Nil;
+  FFormatCache := TNEDTokenFormatCache.Create;
   //
   Reset;
 end;
@@ -3756,7 +3808,71 @@ destructor TNEDHighlighter.Destroy;
 begin
   // Configuration is NOT owned by the highlighter
   //
+  FFormatCache.Free;
+  FObserver.Free;
   inherited Destroy;
+end;
+
+procedure TNEDHighlighter.AddObserver;
+begin
+  FEditorControl.Document.AddObserver(Self.FObserver);
+end;
+
+procedure TNEDHighlighter.RemoveObserver;
+begin
+  FEditorControl.Document.RemoveObserver(Self.FObserver);
+end;
+
+procedure TNEDHighlighter.DocumentChanged(const Change: TNEDDocumentChangeInfo);
+var
+  line: String;
+  prev_line_properties, properties: TNEDLineProperties;
+  i: Integer;
+begin
+  if Change.Kind = dcLineInsert then begin
+    if Change.Position.Line > 0 then
+      prev_line_properties := FEditorControl.Document.LineProperties[Change.Position.Line - 1]
+    else
+      prev_line_properties := FEditorControl.Document.LineProperties[0];
+    properties := FEditorControl.Document.LineProperties[Change.Position.Line];
+    if properties.Analysis.Context.InState.StateID <> prev_line_properties.Analysis.Context.OutState.StateID then begin
+      //properties.Analysis.Context.InState.Lexical.
+    end;
+  end;
+  //
+  if Change.Kind = dcReload then begin
+    TNEDCustomDocumentAccess(FEditorControl.Document).NotifyProgress('Highlighting', Change.LinesRange.StartPos.Line, Change.LinesRange.EndPos.Line, 0);
+    Application.ProcessMessages;
+    for i := Change.LinesRange.StartPos.Line to Change.LinesRange.EndPos.Line do begin
+      if (i < 0) or (i > FEditorControl.Document.LastLine) then
+        Break;
+      //
+      line := FEditorControl.Document.GetLineText(i);
+      properties := FEditorControl.Document.LineProperties[i];
+      Highlight(line, properties.Analysis);
+      line := '';
+      //
+      TNEDCustomDocumentAccess(FEditorControl.Document).NotifyProgress('Highlighting', Change.LinesRange.StartPos.Line, Change.LinesRange.EndPos.Line, i);
+      Application.ProcessMessages;
+    end;
+    TNEDCustomDocumentAccess(FEditorControl.Document).NotifyProgress('', -1, -1, -1);
+    Application.ProcessMessages;
+  end;
+end;
+
+procedure TNEDHighlighter.LineInserted(const Change: TNEDDocumentChangeInfo);
+begin
+  DocumentChanged(Change);
+end;
+
+procedure TNEDHighlighter.LineDeleted(const Change: TNEDDocumentChangeInfo);
+begin
+  DocumentChanged(Change);
+end;
+
+procedure TNEDHighlighter.LineChanged(const Change: TNEDDocumentChangeInfo);
+begin
+  DocumentChanged(Change);
 end;
 
 //procedure TNEDHighlighter.FontChanged(Sender: TObject);
@@ -3823,7 +3939,8 @@ end;
 
 function TNEDHighlighter.GetFontDetails(const AStyle: TNEDHighlightStyleEnum): TNEDFontDetails;
 var
-  Rule: TNEDHighlightRule;
+  //Rule: TNEDHighlightRule;
+  RuleIndex: Integer;
 begin
   Result.Background := clDefault;
   Result.Foreground := clDefault;
@@ -3833,24 +3950,57 @@ begin
   if FLanguageProfile = Nil then
     Exit;
 
-  Rule := FLanguageProfile.HighlightConfig.GetRule(AStyle);
-  if Rule <> Nil then
-    Rule.ApplyTo(Result);
+  RuleIndex := FLanguageProfile.HighlightConfig.FindRuleIndex(AStyle);
+  if RuleIndex > -1 then
+    //Rule.ApplyTo(Result);
+    FLanguageProfile.HighlightConfig.ApplyTo(RuleIndex, Result);
+end;
+
+function TNEDHighlighter.GetFontDetails(const AStyleID: Integer): TNEDFontDetails;
+var
+  Rule: TNEDHighlightRule;
+begin
+  Result.Background := clDefault;
+  Result.Foreground := clDefault;
+  //Result.FontSize := 12;
+  Result.FontStyle := [];
+
+  if (FLanguageProfile = Nil) or (AStyleID < 0) then
+    Exit;
+
+  Rule := FLanguageProfile.HighlightConfig.Rules[AStyleID];
+  Result.Background := Rule.FontBackground;
+  Result.Foreground := Rule.FontForeground;
+  //Result.FontSize := 12;
+  Result.FontStyle := Rule.FontStyle;
+end;
+
+function TNEDHighlighter.GetFontDetailsIndex(const AStyle: TNEDHighlightStyleEnum): Integer;
+var
+  RuleIndex: Integer;
+begin
+  Result := -1;
+
+  if FLanguageProfile = Nil then
+    Exit;
+
+  Result := FLanguageProfile.HighlightConfig.FindRuleIndex(AStyle);
 end;
 
 function TNEDHighlighter.GetDefaultFormat: TNEDTokenFormat;
 var
-  Rule: TNEDHighlightRule;
+  //Rule: TNEDHighlightRule;
+  RuleIndex: Integer;
 begin
   Result.StyleID := -1;
-  Result.FontBackground := clDefault;
-  Result.FontForeground := clDefault;
-  Result.FontStyle := [];
+//  Result.FontBackground := clDefault;
+//  Result.FontForeground := clDefault;
+//  Result.FontStyle := [];
   Result.TextAlignment := taAlignTop; // TVerticalAlignment = (taAlignTop, taAlignBottom, taVerticalCenter);
   Result.WordBreak := False;
   Result.WordWrap := False;
-  Result.LineBreak := '';
-  Result.LineBreakType := tlbsNone; // TTextLineBreakStyle = (tlbsLF, tlbsCRLF);
+//  Result.LineBreak := '';
+//  Result.LineBreakType := tlbsNone; // TTextLineBreakStyle = (tlbsLF, tlbsCRLF);
   Result.LetterSpacing := 0;
   Result.WordSpacing := 0;
   Result.TextIndentation := 0;
@@ -3858,10 +4008,11 @@ begin
   if FLanguageProfile = Nil then
     Exit;
 
-  Rule := FLanguageProfile.HighlightConfig.FindRule(hsDefault);
+  RuleIndex := FLanguageProfile.HighlightConfig.FindRuleIndex(hsDefault);
 
-  if Rule <> Nil then
-    Rule.ApplyTo(Result);
+  if RuleIndex > -1 then
+    //Rule.ApplyTo(Result);
+    FLanguageProfile.HighlightConfig.ApplyTo(RuleIndex, Result);
 end;
 
 function TNEDHighlighter.GetTokenRange(const AToken: TNEDTextToken): TNEDSourceRange;
@@ -3953,18 +4104,20 @@ end;
 
 procedure TNEDHighlighter.ApplyStyle(const AStyle: TNEDHighlightStyleEnum; var AFormat: TNEDTokenFormat);
 var
-  FontDetails: TNEDFontDetails;
+  //FontDetails: TNEDFontDetails;
+  FontDetailsIndex: Integer;
 begin
-  FontDetails := GetFontDetails(AStyle);
-  AFormat.FontBackground := FontDetails.Background;
-  AFormat.FontForeground := FontDetails.Foreground;
-  AFormat.FontStyle := FontDetails.FontStyle;
+  //FontDetails := GetFontDetails(AStyle);
+  AFormat.StyleID := GetFontDetailsIndex(AStyle);
+  //AFormat.FontBackground := FontDetails.Background;
+  //AFormat.FontForeground := FontDetails.Foreground;
+  //AFormat.FontStyle := FontDetails.FontStyle;
 end;
 
 procedure TNEDHighlighter.Highlight(const AText: UTF8String; const AAnalysis: TNEDLineAnalysis);
 var
   I: Integer;
-  Token: TNEDTextToken;
+  Token: PNEDTextToken;
   Style: TNEDHighlightStyleEnum;
   Format: TNEDTokenFormat;
 begin
@@ -3981,21 +4134,30 @@ begin
     Format := GetDefaultFormat;
 
     // Determine lexical style
-    Style := GetBaseStyle(Token);
+    Style := GetBaseStyle(Token^);
 
     // Apply semantic information
-    Style := GetSemanticStyle(AAnalysis, Token, Style);
+    Style := GetSemanticStyle(AAnalysis, Token^, Style);
 
     // Apply the selected style
     ApplyStyle(Style, Format);
 
     // Give the application/editor the final opportunity to modify the format
     if Assigned(FOnHighlightToken) then
-      FOnHighlightToken(Self, AText, Token, Style, Format);
+      FOnHighlightToken(Self, AText, Token^, Style, Format);
 
     // Store the resulting format back into the token
-    AAnalysis.Tokens.SetTokenFormat(I, Format);
+    //AAnalysis.Tokens.SetTokenFormat(I, FFormatCache.Add(Format));
+    Token.FormatID := FFormatCache.Add(Format);
   end;
+end;
+
+function TNEDHighlighter.GetFormat(const AFormatID: Integer): TNEDTokenFormat;
+begin
+  if AFormatID < 0 then
+    Result := GetDefaultFormat
+  else
+    Result := FFormatCache.Get(AFormatID);
 end;
 
 { TNEDEditorCommand }
@@ -4660,6 +4822,33 @@ begin
     if Form.Perform(CM_NED_EDITORINFO_DETAILS, Integer(Self), Integer(@EditorInfoDetails)) = 0 then begin
       // some error happend
     end;
+  end;
+end;
+
+procedure TNEDCustomEditorView.ReportProcessingProgress(const ProgressMessage: String; const ProgressMin, ProgressMax, ProgressPos: Integer);
+var
+  Form: TCustomForm;
+  EditorInfoProgress: TNEDEditorInfoProgress;
+begin
+  Form := GetParentForm(Self, True);
+  if Form <> Nil then begin
+    EditorInfoProgress.StatusText  := ProgressMessage;
+    EditorInfoProgress.ProgressMin := ProgressMin;
+    EditorInfoProgress.ProgressMax := ProgressMax;
+    EditorInfoProgress.ProgressPos := ProgressPos;
+    //
+    if (ProgressMin = -1) and (ProgressMax = -1) and (ProgressPos = -1) then begin
+      if Form.Perform(CM_NED_EDITORINFO_PROGRESS, 0, 0) = 0 then begin
+        // some error happend
+      end;
+    end
+    else begin
+      if Form.Perform(CM_NED_EDITORINFO_PROGRESS, Integer(Self), Integer(@EditorInfoProgress)) = 0 then begin
+        // some error happend
+      end;
+    end;
+    //
+    EditorInfoProgress.StatusText := '';
   end;
 end;
 
@@ -5451,6 +5640,8 @@ var
   I: Integer;
   LineTokens: TNEDLineTokens;
   Token: TNEDTextToken;
+  Format: TNEDTokenFormat;
+  FontDetails: TNEDFontDetails;
 begin
   // set render state
   is_focused := Focused and (LineIdx = ActiveLineIndex); // draw focused only Line that is active
@@ -5482,9 +5673,14 @@ begin
   //ACanvas.Font.Assign(Self.Font);
   LineTokens := LineProperties.Analysis.Tokens;
   for I := 0 to LineTokens.Count - 1 do begin
-    Token := LineTokens.Tokens[I];
-    ACanvas.Font.Color := Token.Format.FontForeground;
-    ACanvas.Font.Style := Token.Format.FontStyle;
+    Token := LineTokens.Tokens[I]^;
+    Format := Highlighter.GetFormat(Token.FormatID);
+    FontDetails := Highlighter.GetFontDetails(Format.StyleID);
+    if FontDetails.Foreground <> clDefault then
+      ACanvas.Font.Color := FontDetails.Foreground;
+    if (FontDetails.FontStyle <> []) and (FontDetails.FontStyle <> ACanvas.Font.Style) then
+      ACanvas.Font.Style := FontDetails.FontStyle;
+    //
     TokenText := Copy(LineText, Token.Offset, Token.Length);
     TokenRect := LineRect;
     OffsetRect(TokenRect, (Token.Offset - 1) * CharWidth, 0);
@@ -5498,6 +5694,7 @@ begin
   // unbind observer from old document
   if FDocument <> Nil then begin
     FDocument.RemoveObserver(Self.FObserver);
+    FHighlighter.RemoveObserver;
     SetObserver(Nil);
   end;
 
@@ -5511,6 +5708,7 @@ begin
   if DocumentBuffer <> Nil then begin
     SetObserver(TNEDDocumentObserver.Create(FDocument));
     FDocument.AddObserver(Self.FObserver);
+    FHighlighter.AddObserver;
   end;
 
   Invalidate;
@@ -5518,16 +5716,19 @@ end;
 
 procedure TNEDCustomEditorView.SetObserver(const DocumentObserver: TNEDDocumentObserver);
 begin
-  if FObserver <> Nil then
+  if FObserver <> Nil then begin
     FObserver.Free;
+    FObserver := Nil;
+  end;
 
   FObserver := DocumentObserver;
 
   if DocumentObserver <> Nil then begin
-    FObserver.OnDocumentChanged := DocumentChanged;
-    FObserver.OnLineInserted    := LineInserted;
-    FObserver.OnLineDeleted     := LineDeleted;
-    FObserver.OnLineChanged     := LineChanged;
+    FObserver.OnDocumentChanged    := DocumentChanged;
+    FObserver.OnLineInserted       := LineInserted;
+    FObserver.OnLineDeleted        := LineDeleted;
+    FObserver.OnLineChanged        := LineChanged;
+    FObserver.OnProcessingProgress := ProcessingProgress;
   end;
 end;
 
@@ -6090,21 +6291,9 @@ end;
 procedure TNEDCustomEditorView.DocumentChanged(const Change: TNEDDocumentChangeInfo);
 var
   LCaretPos: TNEDCaretPosition;
-  line: String;
-  properties: TNEDLineProperties;
-  i: Integer;
 begin
-  // @TODO - ??? do something ???
+  // @TODO - ??? do something here ???
   FVisibleLinesCount := Document.VisibleLinesCount;
-  for i := Change.LinesRange.StartPos.Line to Change.LinesRange.EndPos.Line do begin
-    if (i < 0) or (i > Document.LastLine) then
-      Break;
-    //
-    line := Document.GetLineText(i);
-    properties := Document.LineProperties[i];
-    FHighlighter.Highlight(line, properties.Analysis);
-    line := '';
-  end;
   //
   if Change.Kind = dcInsert then begin
     FCaret.CaretMove(0, Change.InsertedLength, False);
@@ -6183,6 +6372,14 @@ end;
 procedure TNEDCustomEditorView.LineChanged(const Change: TNEDDocumentChangeInfo);
 begin
   DocumentChanged(Change);
+end;
+
+procedure TNEDCustomEditorView.ProcessingProgress(const Change: TNEDDocumentChangeInfo);
+begin
+  if (Change.Kind <> dcDocumentProcessing) or (Change.Operation <> opProgress) then
+    Exit;
+
+  ReportProcessingProgress(Change.ProgressMessage, Change.ProgressMin, Change.ProgressMax, Change.ProgressPos);
 end;
 
 procedure TNEDCustomEditorView.VerticalScroll(Sender: TObject; const Action: TNEDCustomScrollBarActionEnum; const Position: Integer);
