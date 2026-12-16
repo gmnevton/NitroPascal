@@ -19,6 +19,7 @@ uses
   Messages,
   UITypes,
   uFolders,
+  ned_common_simple_types,
   ned_session_context,
   ned_projects,
   ned_editor_buffer,
@@ -33,8 +34,8 @@ const
 type
   TNEDMessageClearWorkspace = record
     Buttons: TNEDDialogButtons;
-    Title: String;
-    Question: String;
+    Title: TNEDString;
+    Question: TNEDString;
   end;
 
   TNEDWorkspaceManager = class;
@@ -77,12 +78,14 @@ type
     procedure DestroyControls;
     procedure Clear;
     //
-    function CreateProjectGroup(const AGroupName: String): TEntryItem;
-    function CreateProject(const ProjectGroup: TEntryItem; const AProjectName: String): TEntryItem;
-    function AddProject(const AProjectGroup: TEntryItem; const AProjectPath: String): TEntryItem;
-    function AddFile(const AProject: TEntryItem; const AFilePath: String): TEntryItem;
+    function CreateProjectGroup(const AGroupName: TNEDString): TEntryItem;
+    function CreateProject(const ProjectGroup: TEntryItem; const AProjectName: TNEDString): TEntryItem;
+    function AddProject(const AProjectGroup: TEntryItem; const AProjectPath: TNEDString): TEntryItem;
+    function AddFile(const AProject: TEntryItem; const AFilePath: TNEDString): TEntryItem;
     function GetFirstProjectGroup: TEntryItem;
     function GetFirstProject: TEntryItem;
+    //function FindProject(): TEntryItem;
+    function FindParentProjectFromFileName(const AFileName: TNEDString): TEntryItem;
     //
     property Empty: Boolean read FEmpty;
     property Entries: TEntryView read FWorkspaceEntries;
@@ -104,16 +107,16 @@ type
     procedure DestroyWorkspace;
     procedure ClearWorkspace;
     //
-    function NewProject(const AName: String): TNEDProject;
-    function NewProjectGroup(const AName: String): TNEDProject;
+    function NewProject(const AName: TNEDString): TNEDProject;
+    function NewProjectGroup(const AName: TNEDString): TNEDProject;
     //
     function AddProject(const AProject: TNEDProject): TNEDProject;
     function AddProjectGroup(const AProject: TNEDProject): TNEDProject;
     //
-    function Open(const AFilePath: String; const SplitType: TNEDSplitViewTypeEnum = stSplitNone): Boolean;
-    function OpenProjectGroup(const AProjectPath: String): TNEDProject;
-    function OpenProject(const AProjectPath: String): TNEDProject;
-    function OpenFile(const AFilePath: String): TNEDProject;
+    function Open(const AFilePath: TNEDString; const SplitType: TNEDSplitViewTypeEnum = stSplitNone): Boolean;
+    function OpenProjectGroup(const AProjectPath: TNEDString): TNEDProject;
+    function OpenProject(const AProjectPath: TNEDString): TNEDProject;
+    function OpenFile(const AFilePath: TNEDString): TNEDProject;
     //
     procedure SelectWorkspaceProjectEntry(const Project: TNEDProject; const Buffer: TNEDEditorBuffer);
     procedure SetActiveEditor(const Editor: TNEDEditorView);
@@ -205,7 +208,7 @@ begin
   end;
 end;
 
-function TNEDWorkspace.CreateProjectGroup(const AGroupName: String): TEntryItem;
+function TNEDWorkspace.CreateProjectGroup(const AGroupName: TNEDString): TEntryItem;
 begin
   FWorkspaceEntries.BeginUpdate;
   try
@@ -220,7 +223,7 @@ begin
   end;
 end;
 
-function TNEDWorkspace.CreateProject(const ProjectGroup: TEntryItem; const AProjectName: String): TEntryItem;
+function TNEDWorkspace.CreateProject(const ProjectGroup: TEntryItem; const AProjectName: TNEDString): TEntryItem;
 begin
   FWorkspaceEntries.BeginUpdate;
   try
@@ -235,7 +238,7 @@ begin
   end;
 end;
 
-function TNEDWorkspace.AddProject(const AProjectGroup: TEntryItem; const AProjectPath: String): TEntryItem;
+function TNEDWorkspace.AddProject(const AProjectGroup: TEntryItem; const AProjectPath: TNEDString): TEntryItem;
 var
   Project: TNEDProject;
   Entry: TEntryItem;
@@ -262,7 +265,7 @@ begin
   end;
 end;
 
-function TNEDWorkspace.AddFile(const AProject: TEntryItem; const AFilePath: String): TEntryItem;
+function TNEDWorkspace.AddFile(const AProject: TEntryItem; const AFilePath: TNEDString): TEntryItem;
 var
   Project: TNEDProject;
   Entry: TEntryItem;
@@ -306,6 +309,23 @@ begin
   end;
 end;
 
+function TNEDWorkspace.FindParentProjectFromFileName(const AFileName: TNEDString): TEntryItem;
+var
+  Project: TNEDProject;
+begin
+  Result := FWorkspaceEntries.GetFirstEntry;
+  while Result <> Nil do begin
+    if (Result.Data <> Nil) and (TNEDProject(Result.Data).&Type = ptProject) then begin
+      Project := TNEDProject(Result.Data);
+      if Project.ContainsFile(AFileName) then
+        Exit(Result);
+    end;
+    //
+    Result := FWorkspaceEntries.GetNextEntry(Result);
+  end;
+  Result := Nil;
+end;
+
 { TNEDWorkspaceManager }
 
 constructor TNEDWorkspaceManager.Create;
@@ -347,12 +367,12 @@ begin
 
 end;
 
-function TNEDWorkspaceManager.NewProject(const AName: String): TNEDProject;
+function TNEDWorkspaceManager.NewProject(const AName: TNEDString): TNEDProject;
 begin
   Result := TNEDProject.Create(ptProject, '', AName);
 end;
 
-function TNEDWorkspaceManager.NewProjectGroup(const AName: String): TNEDProject;
+function TNEDWorkspaceManager.NewProjectGroup(const AName: TNEDString): TNEDProject;
 begin
 
 end;
@@ -367,7 +387,7 @@ begin
 
 end;
 
-function TNEDWorkspaceManager.Open(const AFilePath: String; const SplitType: TNEDSplitViewTypeEnum = stSplitNone): Boolean;
+function TNEDWorkspaceManager.Open(const AFilePath: TNEDString; const SplitType: TNEDSplitViewTypeEnum = stSplitNone): Boolean;
 
   function AskForWorkspaceClearing: Boolean;
   var
@@ -398,9 +418,9 @@ function TNEDWorkspaceManager.Open(const AFilePath: String; const SplitType: TNE
   end;
 
 var
-  ext: String;
+  ext: TNEDString;
   Project: TNEDProject;
-  ProjectGroup, Entry: TEntryItem;
+  ProjectGroup, ParentProject, Entry: TEntryItem;
   EditorContextReference: TNEDEditorContext;
 begin
   ext := ExtractFileExt(AFilePath);
@@ -420,7 +440,12 @@ begin
       ProjectGroup := FWorkspace.CreateProjectGroup('');
     end;
     Assert(ProjectGroup <> Nil);
-    Entry := FWorkspace.AddProject(ProjectGroup, AFilePath);
+    // find project from file or create one
+    ParentProject := FWorkspace.FindParentProjectFromFileName(AFilePath);
+    if ParentProject = Nil then
+      Entry := FWorkspace.AddProject(ProjectGroup, AFilePath)
+    else
+      Entry := ParentProject;
     ProjectGroup.Expand;
     Entry.Expand;
     if NEDViewForm.OpenFile(AFilePath, EditorContextReference, SplitType) then begin
@@ -453,7 +478,7 @@ begin
   end;
 end;
 
-function TNEDWorkspaceManager.OpenProjectGroup(const AProjectPath: String): TNEDProject;
+function TNEDWorkspaceManager.OpenProjectGroup(const AProjectPath: TNEDString): TNEDProject;
 begin
   Result := NEDHomeForm.FindProjectGroup(AProjectPath);
   if Result = Nil then
@@ -488,7 +513,7 @@ begin
   Result := FWorkspace.ActiveEditor;
 end;
 
-function TNEDWorkspaceManager.OpenProject(const AProjectPath: String): TNEDProject;
+function TNEDWorkspaceManager.OpenProject(const AProjectPath: TNEDString): TNEDProject;
 begin
   Result := NEDHomeForm.FindProject(AProjectPath);
 //  if Result = Nil then
@@ -496,7 +521,7 @@ begin
     //Result := NEDHomeForm.Profile.  // TNEDProject.Create(ptProject, AProjectPath);
 end;
 
-function TNEDWorkspaceManager.OpenFile(const AFilePath: String): TNEDProject;
+function TNEDWorkspaceManager.OpenFile(const AFilePath: TNEDString): TNEDProject;
 begin
 //  Result := TNEDProject.Create(ptFile, AFilePath);
   Result := NEDHomeForm.FindProjectFile(AFilePath);

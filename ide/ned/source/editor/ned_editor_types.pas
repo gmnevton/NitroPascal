@@ -13,7 +13,9 @@ unit ned_editor_types;
 interface
 
 uses
-  SysUtils;
+  SysUtils,
+  JSON.VerySimple,
+  ned_common_simple_types;
 
 type
   TNEDEditorCommentTypeEnum = (
@@ -26,8 +28,8 @@ type
   TNEDEditorDelimiterPair = record
   public
     &Type: TNEDEditorCommentTypeEnum;
-    StartDelimiter: UTF8String;
-    EndDelimiter: UTF8String; // optional, for single-line comment leave empty
+    StartDelimiter: TNEDString;
+    EndDelimiter: TNEDString; // optional, for single-line comment leave empty
     CanNest: Boolean; // can nest other comments
     CanBeNested: Boolean; // can be nested inside other comments
     //
@@ -36,7 +38,7 @@ type
   end;
 
   TNEDCharSetRule = record
-    CharSet: UTF8String; // a..z, A..Z, 0..9, _
+    CharSet: TNEDString; // a..z, A..Z, 0..9, _
     UnderscoreStart: Boolean; // _ident
     NumberStart: Boolean; // 0ident
     CanContainDash: Boolean; // some-type

@@ -27,6 +27,7 @@ uses
   UCL.ScrollBox,
   UCL.Panel,
   UCL.PopupMenu,
+  ned_common_simple_types,
   ned_splitview_manager,
   ned_editor_buffer,
   ned_editor_view,
@@ -54,13 +55,13 @@ type
     Views: TObjectList<TNEDEditorForm>;
     MainView: TNEDEditorForm;
     //
-    function FindBuffer(const FilePath: String; out FoundBuffer: TNEDEditorBuffer): Boolean;
+    function FindBuffer(const FilePath: TNEDString; out FoundBuffer: TNEDEditorBuffer): Boolean;
     function FindView(const Buffer: TNEDEditorBuffer; out View: TNEDEditorForm; out Info: TNEDEditorInfo): Boolean;
-    function OpenNewBuffer(const FilePath: String; out Buffer: TNEDEditorBuffer; const HostControl: TWinControl; var View: TNEDEditorForm; out Info: TNEDEditorInfo): Boolean;
+    function OpenNewBuffer(const FilePath: TNEDString; out Buffer: TNEDEditorBuffer; const HostControl: TWinControl; var View: TNEDEditorForm; out Info: TNEDEditorInfo): Boolean;
     function OpenExistingBuffer(const Buffer: TNEDEditorBuffer; const HostControl: TWinControl; var View: TNEDEditorForm; out Info: TNEDEditorInfo): Boolean; // TNEDEditorView;
   public
     // OpenFile creates EditorContext, but not owns it
-    function OpenFile(const FilePath: String; out EditorContext: TNEDEditorContext; const SplitType: TNEDSplitViewTypeEnum = stSplitNone): Boolean;
+    function OpenFile(const FilePath: TNEDString; out EditorContext: TNEDEditorContext; const SplitType: TNEDSplitViewTypeEnum = stSplitNone): Boolean;
     procedure CloseEditorViews;
     procedure DisposeEditorForm(var EditorForm: TNEDEditorForm);
   end;
@@ -132,7 +133,7 @@ begin
 //
 end;
 
-function TNEDViewForm.OpenFile(const FilePath: String; out EditorContext: TNEDEditorContext; const SplitType: TNEDSplitViewTypeEnum = stSplitNone): Boolean;
+function TNEDViewForm.OpenFile(const FilePath: TNEDString; out EditorContext: TNEDEditorContext; const SplitType: TNEDSplitViewTypeEnum = stSplitNone): Boolean;
 var
   SplitWindow: Boolean;
   Buffer: TNEDEditorBuffer;
@@ -216,7 +217,7 @@ begin
   end;
 end;
 
-function TNEDViewForm.FindBuffer(const FilePath: String; out FoundBuffer: TNEDEditorBuffer): Boolean;
+function TNEDViewForm.FindBuffer(const FilePath: TNEDString; out FoundBuffer: TNEDEditorBuffer): Boolean;
 var
   i: Integer;
   Buffer: TNEDEditorBuffer;
@@ -249,7 +250,7 @@ begin
   end;
 end;
 
-function TNEDViewForm.OpenNewBuffer(const FilePath: String; out Buffer: TNEDEditorBuffer; const HostControl: TWinControl; var View: TNEDEditorForm; out Info: TNEDEditorInfo): Boolean;
+function TNEDViewForm.OpenNewBuffer(const FilePath: TNEDString; out Buffer: TNEDEditorBuffer; const HostControl: TWinControl; var View: TNEDEditorForm; out Info: TNEDEditorInfo): Boolean;
 var
   Editor: TNEDEditorView;
 begin

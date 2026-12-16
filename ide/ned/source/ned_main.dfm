@@ -447,7 +447,7 @@ object NEDMainForm: TNEDMainForm
       Left = 65
       Top = 4
       Width = 44
-      Height = 24
+      Height = 17
       Margins.Left = 0
       Margins.Top = 4
       Margins.Right = 0
@@ -461,7 +461,6 @@ object NEDMainForm: TNEDMainForm
       Font.Style = []
       ParentFont = False
       Layout = tlCenter
-      ExplicitHeight = 17
     end
     object USeparator3: TUSeparator
       Left = 175
@@ -477,7 +476,7 @@ object NEDMainForm: TNEDMainForm
       Left = 195
       Top = 4
       Width = 34
-      Height = 24
+      Height = 17
       Margins.Left = 0
       Margins.Top = 4
       Margins.Right = 0
@@ -491,7 +490,6 @@ object NEDMainForm: TNEDMainForm
       Font.Style = []
       ParentFont = False
       Layout = tlCenter
-      ExplicitHeight = 17
     end
     object USeparator4: TUSeparator
       Left = 229
@@ -505,7 +503,7 @@ object NEDMainForm: TNEDMainForm
       Left = 249
       Top = 4
       Width = 28
-      Height = 24
+      Height = 17
       Margins.Left = 0
       Margins.Top = 4
       Margins.Right = 0
@@ -519,7 +517,6 @@ object NEDMainForm: TNEDMainForm
       Font.Style = []
       ParentFont = False
       Layout = tlCenter
-      ExplicitHeight = 17
     end
     object USeparator5: TUSeparator
       Left = 277
@@ -534,7 +531,7 @@ object NEDMainForm: TNEDMainForm
       Left = 297
       Top = 4
       Width = 32
-      Height = 24
+      Height = 17
       Margins.Left = 0
       Margins.Top = 4
       Margins.Right = 0
@@ -548,7 +545,6 @@ object NEDMainForm: TNEDMainForm
       Font.Style = []
       ParentFont = False
       Layout = tlCenter
-      ExplicitHeight = 17
     end
     object USeparator6: TUSeparator
       Left = 329
@@ -562,7 +558,7 @@ object NEDMainForm: TNEDMainForm
       Left = 349
       Top = 4
       Width = 118
-      Height = 24
+      Height = 17
       Margins.Left = 0
       Margins.Top = 4
       Margins.Right = 0
@@ -576,38 +572,6 @@ object NEDMainForm: TNEDMainForm
       Font.Style = []
       ParentFont = False
       Layout = tlCenter
-      ExplicitHeight = 17
-    end
-    object sepStatus: TUSeparator
-      Left = 467
-      Top = 0
-      Height = 32
-      Align = alLeft
-      Visible = False
-      ExplicitLeft = 358
-      ExplicitTop = 6
-    end
-    object txtStatus: TUText
-      AlignWithMargins = True
-      Left = 487
-      Top = 4
-      Width = 15
-      Height = 24
-      Margins.Left = 0
-      Margins.Top = 4
-      Margins.Right = 0
-      Margins.Bottom = 4
-      Align = alLeft
-      Caption = '---'
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = clBlack
-      Font.Height = -13
-      Font.Name = 'Segoe UI'
-      Font.Style = []
-      ParentFont = False
-      Layout = tlCenter
-      Visible = False
-      ExplicitHeight = 17
     end
     object btnFileZoomOut: TUQuickButton
       Left = 598
@@ -659,7 +623,7 @@ object NEDMainForm: TNEDMainForm
       Left = 129
       Top = 4
       Width = 46
-      Height = 24
+      Height = 17
       Margins.Left = 0
       Margins.Top = 4
       Margins.Right = 0
@@ -673,7 +637,6 @@ object NEDMainForm: TNEDMainForm
       Font.Style = []
       ParentFont = False
       Layout = tlCenter
-      ExplicitHeight = 17
     end
     object USeparator7: TUSeparator
       Left = 109
@@ -688,7 +651,7 @@ object NEDMainForm: TNEDMainForm
       Left = 8
       Top = 4
       Width = 37
-      Height = 24
+      Height = 17
       Margins.Left = 8
       Margins.Top = 4
       Margins.Right = 0
@@ -702,7 +665,6 @@ object NEDMainForm: TNEDMainForm
       Font.Style = []
       ParentFont = False
       Layout = tlCenter
-      ExplicitHeight = 17
     end
     object USeparator8: TUSeparator
       Left = 45
@@ -710,36 +672,6 @@ object NEDMainForm: TNEDMainForm
       Height = 32
       Align = alLeft
       ExplicitTop = 6
-    end
-    object barStatus: TUProgressBar
-      AlignWithMargins = True
-      Left = 510
-      Top = 12
-      Width = 80
-      Height = 8
-      Margins.Left = 8
-      Margins.Top = 12
-      Margins.Right = 8
-      Margins.Bottom = 12
-      Align = alClient
-      TabOrder = 1
-      Visible = False
-      AniSet.AniKind = akOut
-      AniSet.AniFunctionKind = afkQuartic
-      AniSet.DelayStartTime = 0
-      AniSet.Duration = 250
-      AniSet.Step = 25
-      BackColor.Enabled = False
-      BackColor.Color = 15132390
-      BackColor.LightColor = 13421772
-      BackColor.DarkColor = 3355443
-      FillColor.Enabled = False
-      FillColor.Color = 15132390
-      FillColor.LightColor = 13421772
-      FillColor.DarkColor = 3355443
-      Value = 0
-      Orientation = oHorizontal
-      ExplicitWidth = 88
     end
     object sliFileZoom: TUSlider
       AlignWithMargins = True
@@ -782,6 +714,88 @@ object NEDMainForm: TNEDMainForm
       Max = 500
       Value = 100
       OnChange = sliFileZoomChange
+    end
+    object pnlProgress: TUPanel
+      AlignWithMargins = True
+      Left = 470
+      Top = 0
+      Width = 125
+      Height = 32
+      Margins.Top = 0
+      Margins.Bottom = 0
+      Align = alClient
+      Caption = 'pnlProgress'
+      Font.Charset = DEFAULT_CHARSET
+      Font.Color = clWhite
+      Font.Height = -11
+      Font.Name = 'Tahoma'
+      Font.Style = []
+      ParentBackground = True
+      ParentFont = False
+      ShowCaption = False
+      TabOrder = 1
+      Visible = False
+      BackColor.Enabled = False
+      BackColor.Color = clBlack
+      BackColor.LightColor = 15132390
+      BackColor.DarkColor = 2039583
+      object txtStatus: TUText
+        AlignWithMargins = True
+        Left = 16
+        Top = 4
+        Width = 15
+        Height = 17
+        Margins.Left = 0
+        Margins.Top = 4
+        Margins.Right = 0
+        Margins.Bottom = 4
+        Align = alLeft
+        Caption = '---'
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clBlack
+        Font.Height = -13
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        Layout = tlCenter
+      end
+      object sepStatus: TUSeparator
+        Left = 0
+        Top = 0
+        Width = 16
+        Height = 32
+        Margins.Left = 0
+        Margins.Right = 4
+        Align = alLeft
+      end
+      object barStatus: TUProgressBar
+        AlignWithMargins = True
+        Left = 39
+        Top = 12
+        Width = 78
+        Height = 8
+        Margins.Left = 8
+        Margins.Top = 12
+        Margins.Right = 8
+        Margins.Bottom = 12
+        Align = alClient
+        TabOrder = 0
+        AniSet.AniKind = akOut
+        AniSet.AniFunctionKind = afkQuartic
+        AniSet.DelayStartTime = 0
+        AniSet.Duration = 250
+        AniSet.Step = 25
+        BackColor.Enabled = False
+        BackColor.Color = 15132390
+        BackColor.LightColor = 13421772
+        BackColor.DarkColor = 3355443
+        FillColor.Enabled = False
+        FillColor.Color = 15132390
+        FillColor.LightColor = 13421772
+        FillColor.DarkColor = 3355443
+        Value = 0
+        Orientation = oHorizontal
+      end
     end
   end
   object pnlWorkSpace: TUPanel

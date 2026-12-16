@@ -30,6 +30,7 @@ uses
   SynEditHighlighter,
   SynHighlighterGeneral,
   SynEdit,
+  ned_common_simple_types,
   ned_editor_buffer,
   ned_editor_view;
 
@@ -64,7 +65,7 @@ type
   private
     procedure CMDialogKey(var Msg: TCMDialogKey); message CM_DIALOGKEY; // grab TAB key before delphi can still it and switch it off
     procedure NEDEditorInfoDetails(var Msg: TMessage); message CM_NED_EDITORINFO_DETAILS;
-    procedure NEDEditorAcquireLanguageProfile(Sender: TNEDLanguageProfile; const Extension: UTF8String);
+    procedure NEDEditorAcquireLanguageProfile(Sender: TNEDLanguageProfile; const Extension: TNEDString);
     procedure NEDEditorFocus(Sender: TNEDCustomEditorView; const FocusType: TNEDCustomEditorViewFocusEnum);
     //
     function FindEditorInfoByThumbstone(const Thumbstone: TUSymbolButton): TNEDEditorInfo;
@@ -97,7 +98,8 @@ uses
   ned_source_view,
   ned_session_context,
   ned_editor_types,
-  ned_editor_parser;
+  ned_editor_parser,
+  ned_editor_highlighter_profiles;
 
 var
   NEDUniqueEditorNumber: Integer = 0;
@@ -169,6 +171,7 @@ begin
   Result.Name := 'NEDEditorView' + IntToStr(NEDUniqueEditorNumber);
   Result.Parent := Self;
   Result.Align := alClient;
+  // here we go, we assign the proper language profile to our view or default one, so the highlighter could do its thing
   Result.LanguageProfile.OnAcquireSettings := NEDEditorAcquireLanguageProfile;
   Result.Document := Buffer;
   Result.PopupMenu := PopupMenu1;
@@ -342,22 +345,16 @@ begin
   end;
 end;
 
-procedure TNEDEditorForm.NEDEditorAcquireLanguageProfile(Sender: TNEDLanguageProfile; const Extension: UTF8String);
+procedure TNEDEditorForm.NEDEditorAcquireLanguageProfile(Sender: TNEDLanguageProfile; const Extension: TNEDString);
 var
   LangProfile: TNEDLanguageProfile;
   Theme: TUThemeType;
   DefaultFont: TFont;
   Settings: TNEDSettingsStructure;
-  FileType: String;
+  FileType: TNEDString;
   HighlightSettings: TNEDEditorHighlightSettings;
-  i: Integer;
-  DelimiterPair: TNEDEditorDelimiterPair;
-  Keyword: UTF8String;
-  KeywordKind: TNEDStructuralFrameKindEnum;
-  KeywordRole: TNEDParserKeywordRoleEnum;
-  KeywordAction: TNEDParserKeywordActionEnum;
-  KeywordExpectation: TNEDParserExpectationEnum;
-  KeywordContextFlags: TNEDLineContextFlags;
+//  i: Integer;
+//  DelimiterPair: TNEDEditorDelimiterPair;
 begin
   if NEDMainForm.Profile = Nil then
     Exit;
@@ -412,79 +409,13 @@ begin
         LangProfile.Description := HighlightSettings.Description;
         LangProfile.FileExtensions.Assign(HighlightSettings.FileExtensions);
         //
-        LangProfile.LexerConfig.LineBreak := HighlightSettings.LineBreak;
-        LangProfile.LexerConfig.StringDelimiter := HighlightSettings.StringDelimiter;
-        LangProfile.LexerConfig.AllowStringDelimiterNesting := HighlightSettings.AllowStringDelimiterNesting;
-        LangProfile.LexerConfig.NestedStringDelimiterEscapeing := HighlightSettings.NestedStringDelimiterEscapeing;
-        for i := 0 to HighlightSettings.CommentsDelimitersCount - 1 do begin
-          DelimiterPair := HighlightSettings.CommentsDelimiters[i];
-          LangProfile.LexerConfig.AddCommentDelimiter(DelimiterPair);
-        end;
-        LangProfile.LexerConfig.DirectiveDelimiter := HighlightSettings.DirectiveDelimiter;
-        LangProfile.LexerConfig.DirectiveCanContainDash := HighlightSettings.DirectiveCanContainDash;
-        LangProfile.LexerConfig.CompilerVariableDelimiter := HighlightSettings.CompilerVariableDelimiter;
-        LangProfile.LexerConfig.CompilerVariableCanContainDash := HighlightSettings.CompilerVariableCanContainDash;
+        LangProfile.LexerConfig.Assign(HighlightSettings);
         //
-        LangProfile.LexerConfig.AllowNestedComments := HighlightSettings.AllowNestedComments;
-        LangProfile.LexerConfig.AllowMultilineStrings := HighlightSettings.AllowMultilineStrings;
-        LangProfile.LexerConfig.AllowMultilineComments := HighlightSettings.AllowMultilineComments;
+        LangProfile.TexerConfig.Assign(HighlightSettings);
         //
-        LangProfile.TexerConfig.WhitespaceCharSet := HighlightSettings.WhitespaceCharSet;
-        //
-        LangProfile.TexerConfig.IdentifierCharSet := HighlightSettings.IdentifierRuleSet.CharSet;
-        LangProfile.TexerConfig.IdentifierUnderscoreStart := HighlightSettings.IdentifierRuleSet.UnderscoreStart;
-        LangProfile.TexerConfig.IdentifierNumberStart := HighlightSettings.IdentifierRuleSet.NumberStart;
-        LangProfile.TexerConfig.IdentifierCanContainDash := HighlightSettings.IdentifierRuleSet.CanContainDash;
-        //
-        LangProfile.TexerConfig.NumberCharSet := HighlightSettings.NumberRuleSet.CharSet;
-        LangProfile.TexerConfig.NumberUnderscoreStart := HighlightSettings.NumberRuleSet.UnderscoreStart;
-        LangProfile.TexerConfig.NumberNumberStart := HighlightSettings.NumberRuleSet.NumberStart;
-        LangProfile.TexerConfig.NumberCanContainDash := HighlightSettings.NumberRuleSet.CanContainDash;
-        //
-        for i := 0 to HighlightSettings.CommentsDelimitersCount - 1 do begin
-          DelimiterPair := HighlightSettings.CommentsDelimiters[i];
-          LangProfile.TexerConfig.AddCommentDelimiter(DelimiterPair);
-        end;
-        LangProfile.TexerConfig.StringDelimiter := HighlightSettings.StringDelimiter;
-        //
-        LangProfile.TexerConfig.Keywords.Assign(HighlightSettings.Keywords);
-        LangProfile.TexerConfig.Operators.Assign(HighlightSettings.Operators);
-        LangProfile.TexerConfig.Punctuation.Assign(HighlightSettings.Punctuation);
-        LangProfile.TexerConfig.BooleanLiterals.Assign(HighlightSettings.BooleanLiterals);
-        LangProfile.TexerConfig.NilLiterals.Assign(HighlightSettings.NilLiterals);
-        //
-        LangProfile.TexerConfig.DirectiveKeywords.Assign(HighlightSettings.DirectiveKeywords);
-        LangProfile.TexerConfig.CompilerVariableKeywords.Assign(HighlightSettings.CompilerVariableKeywords);
-        LangProfile.TexerConfig.DirectiveCanContainDash := HighlightSettings.DirectiveCanContainDash;
-        LangProfile.TexerConfig.CompilerVariableCanContainDash := HighlightSettings.CompilerVariableCanContainDash;
-        //LangProfile.TexerConfig.AllowStringDelimiterNesting
-        //LangProfile.TexerConfig.NestedStringDelimiterEscapeing
-        //
-        LangProfile.TexerConfig.HexPrefix := HighlightSettings.HexPrefix;
-        LangProfile.TexerConfig.HexSuffix := HighlightSettings.HexSuffix;
-        LangProfile.TexerConfig.BinaryPrefix := HighlightSettings.BinaryPrefix;
-        LangProfile.TexerConfig.BinarySuffix := HighlightSettings.BinarySuffix;
-        LangProfile.TexerConfig.OctalPrefix := HighlightSettings.OctalPrefix;
-        LangProfile.TexerConfig.OctalSuffix := HighlightSettings.OctalSuffix;
-        LangProfile.TexerConfig.ExtendedSuffix := HighlightSettings.ExtendedSuffix;
-        LangProfile.TexerConfig.DecimalSeparator := HighlightSettings.DecimalSeparator;
-        LangProfile.TexerConfig.AllowUnderscoreNumbers := HighlightSettings.AllowUnderscoreNumbers;
-        LangProfile.TexerConfig.CaseSensitive := HighlightSettings.CaseSensitive;
-        //
-        for i := 0 to HighlightSettings.Keywords.Count - 1 do begin
-          Keyword := HighlightSettings.Keywords.Strings[i];
-          KeywordKind := TNEDEditorParserKeyword(HighlightSettings.Keywords.Objects[i]).Kind;
-          KeywordRole := TNEDEditorParserKeyword(HighlightSettings.Keywords.Objects[i]).Role;
-          KeywordAction := TNEDEditorParserKeyword(HighlightSettings.Keywords.Objects[i]).Action;
-          KeywordExpectation := TNEDEditorParserKeyword(HighlightSettings.Keywords.Objects[i]).Expectation;
-          KeywordContextFlags := TNEDEditorParserKeyword(HighlightSettings.Keywords.Objects[i]).ContextFlags;
-          //
-          LangProfile.ParserConfig.AddKeyword(Keyword, KeywordKind, KeywordRole, KeywordAction, KeywordExpectation, KeywordContextFlags);
-          Keyword := '';
-        end;
-        LangProfile.ParserConfig.CaseSensitive := HighlightSettings.CaseSensitive;
-        //
-        //LangProfile.HighlightConfig. := HighlightSettings.Name;
+        LangProfile.ParserConfig.Assign(HighlightSettings);
+//        //
+//        //LangProfile.HighlightConfig. := HighlightSettings.Name;
       end
       else
         LangProfile.Reset;

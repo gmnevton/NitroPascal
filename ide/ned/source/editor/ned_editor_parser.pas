@@ -16,8 +16,10 @@ uses
   SysUtils,
   Classes,
   Generics.Collections,
+  ned_common_simple_types,
   ned_editor_lexer,
-  ned_editor_texer;
+  ned_editor_texer,
+  ned_editor_highlighter_profiles;
 
 type
 { Structural state }
@@ -78,7 +80,7 @@ type
 
   TNEDStructuralFrame = packed record
     Kind: TNEDStructuralFrameKindEnum;
-    Name: UTF8String;
+    Name: TNEDString;
     ScopeID: Cardinal;
     StartLine: Integer;
     StartColumn: Integer;
@@ -108,7 +110,7 @@ type
     CurrentConstruct: TNEDStructuralFrameKindEnum;
     Expectation: TNEDParserExpectationEnum;
     PendingConstruct: TNEDStructuralFrameKindEnum;
-    PendingName: UTF8String;
+    PendingName: TNEDString;
     PendingStartLine: Integer;
     PendingStartColumn: Integer;
   end;
@@ -151,7 +153,7 @@ type
   TNEDSymbol = class
   public
     ID: Cardinal;
-    Name: UTF8String;
+    Name: TNEDString;
     Kind: TNEDSymbolKindEnum;
     SymbolTypeID: Cardinal;
 
@@ -164,7 +166,7 @@ type
   public
     ID: Cardinal;
     Kind: TNEDScopeKindEnum;
-    Name: UTF8String;
+    Name: TNEDString;
 
     Parent: TNEDScope;
     OwnerSymbol: TNEDSymbol;
@@ -320,9 +322,21 @@ type
     pkaSetExpectation
   );
 
+  TNEDEditorParserKeyword = class
+  public
+    Kind: TNEDStructuralFrameKindEnum;
+    Role: TNEDParserKeywordRoleEnum;
+    Action: TNEDParserKeywordActionEnum;
+    Expectation: TNEDParserExpectationEnum;
+    ContextFlags: TNEDLineContextFlags;
+  public
+    constructor Create(const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum; const AAction: TNEDParserKeywordActionEnum;
+                       const AExpectation: TNEDParserExpectationEnum; const AContextFlags: TNEDLineContextFlags);
+  end;
+
   TNEDParserKeyword = class
   public
-    Text: UTF8String;
+    Text: TNEDString;
     Kind: TNEDStructuralFrameKindEnum;
     Role: TNEDParserKeywordRoleEnum;
     Action: TNEDParserKeywordActionEnum;
@@ -332,19 +346,19 @@ type
     destructor Destroy; override;
     //
     //
-    class function StructuralFrameKindToString(const Value: TNEDStructuralFrameKindEnum): String;
-    class function StringToStructuralFrameKind(Value: String): TNEDStructuralFrameKindEnum;
+    class function StructuralFrameKindToString(const Value: TNEDStructuralFrameKindEnum): TNEDString;
+    class function StringToStructuralFrameKind(Value: TNEDString): TNEDStructuralFrameKindEnum;
     //
-    class function ParserKeywordRoleToString(const Value: TNEDParserKeywordRoleEnum): String;
-    class function StringToParserKeywordRole(Value: String): TNEDParserKeywordRoleEnum;
+    class function ParserKeywordRoleToString(const Value: TNEDParserKeywordRoleEnum): TNEDString;
+    class function StringToParserKeywordRole(Value: TNEDString): TNEDParserKeywordRoleEnum;
     //
-    class function ParserKeywordActionToString(const Value: TNEDParserKeywordActionEnum): String;
-    class function StringToParserKeywordAction(Value: String): TNEDParserKeywordActionEnum;
+    class function ParserKeywordActionToString(const Value: TNEDParserKeywordActionEnum): TNEDString;
+    class function StringToParserKeywordAction(Value: TNEDString): TNEDParserKeywordActionEnum;
     //
-    class function ParserExpectationToString(const Value: TNEDParserExpectationEnum): String;
-    class function StringToParserExpectation(Value: String): TNEDParserExpectationEnum;
+    class function ParserExpectationToString(const Value: TNEDParserExpectationEnum): TNEDString;
+    class function StringToParserExpectation(Value: TNEDString): TNEDParserExpectationEnum;
     //
-    class function LineContextFlagsToString(const Value: TNEDLineContextFlags): String;
+    class function LineContextFlagsToString(const Value: TNEDLineContextFlags): TNEDString;
     class function StringToLineContextFlags(Value: String): TNEDLineContextFlags;
   end;
 
@@ -353,20 +367,21 @@ type
     FKeywords: TObjectList<TNEDParserKeyword>;
     FCaseSensitive: Boolean;
     //
-    function GetKeyword(const AText: UTF8String): TNEDParserKeyword;
+    function GetKeyword(const AText: TNEDString): TNEDParserKeyword;
   public
     constructor Create;
     destructor Destroy; override;
-    procedure Assign(const ASource: TNEDParserConfig);
+    procedure Assign(const ASource: TNEDParserConfig); overload;
+    procedure Assign(const ASource: TNEDEditorHighlightSettings); overload;
     //
     procedure Clear;
     procedure Reset;
     //
     function AddKeyword(const AKeyword: TNEDParserKeyword): TNEDParserKeyword; overload;
-    //function AddKeyword(const AText: UTF8String; const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum): TNEDParserKeyword; overload;
-    function AddKeyword(const AText: UTF8String; const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum; const AAction: TNEDParserKeywordActionEnum;
+    //function AddKeyword(const AText: TNEDString; const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum): TNEDParserKeyword; overload;
+    function AddKeyword(const AText: TNEDString; const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum; const AAction: TNEDParserKeywordActionEnum;
                         const AExpectation: TNEDParserExpectationEnum; const AContextFlags: TNEDLineContextFlags): TNEDParserKeyword; overload;
-    function FindKeyword(const AText: UTF8String): TNEDParserKeyword;
+    function FindKeyword(const AText: TNEDString): TNEDParserKeyword;
     //
     property Keywords: TObjectList<TNEDParserKeyword> read FKeywords;
     property CaseSensitive: Boolean read FCaseSensitive write FCaseSensitive;
@@ -379,23 +394,23 @@ type
     FConfig: TNEDParserConfig;
     FVersion: Cardinal;
 
-    function GetTokenText(const AText: UTF8String; const AToken: TNEDTextToken): UTF8String;
-    function IsToken(const AText: UTF8String; const AToken: TNEDTextToken; const AValue: UTF8String): Boolean;
+    function GetTokenText(const AText: TNEDString; const AToken: TNEDTextToken): TNEDString;
+    function IsToken(const AText: TNEDString; const AToken: TNEDTextToken; const AValue: TNEDString): Boolean;
     function IsTokenKind(const AToken: TNEDTextToken; const AKind: TNEDTextTokenKindEnum): Boolean;
-    function TokenLocation(const AText: UTF8String; const AToken: TNEDTextToken): TNEDSourceLocation;
-    function TokenRange(const AText: UTF8String; const AToken: TNEDTextToken): TNEDSourceRange;
+    function TokenLocation(const AText: TNEDString; const AToken: TNEDTextToken): TNEDSourceLocation;
+    function TokenRange(const AText: TNEDString; const AToken: TNEDTextToken): TNEDSourceRange;
     function IsInsideRange(const AToken: TNEDTextToken; const AStartOffset, AEndOffset: Integer): Boolean;
     function GetFrameScopeKind(const AKind: TNEDStructuralFrameKindEnum): TNEDScopeKindEnum;
     function GetDeclarationSymbolKind(const AKind: TNEDStructuralFrameKindEnum): TNEDSymbolKindEnum;
     function CreateScopeID(const AParentScopeID: Cardinal; const AFrame: TNEDStructuralFrame): Cardinal;
     function CalculateStateID(const AState: TNEDParserState): Cardinal;
-    procedure PushFrame(var AState: TNEDParserState; const AKind: TNEDStructuralFrameKindEnum; const AName: UTF8String; const ALine, AColumn: Integer);
+    procedure PushFrame(var AState: TNEDParserState; const AKind: TNEDStructuralFrameKindEnum; const AName: TNEDString; const ALine, AColumn: Integer);
     procedure PopFrame(var AState: TNEDParserState);
-    procedure ProcessKeyword(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+    procedure ProcessKeyword(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
     procedure ProcessIdentifier(const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
-    procedure ProcessOperator(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
-    procedure ProcessToken(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
-    procedure UpdateExpectation(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState);
+    procedure ProcessOperator(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+    procedure ProcessToken(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+    procedure UpdateExpectation(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState);
   public
     constructor Create;
     destructor Destroy; override;
@@ -404,7 +419,7 @@ type
     //
     class function InitialState: TNEDParserState; static;
     //
-    procedure ParseRange(const AText: UTF8String; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+    procedure ParseRange(const AText: TNEDString; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
     function StatesEqual(const ALeft, ARight: TNEDParserState): Boolean;
     //
     property Config: TNEDParserConfig read FConfig;
@@ -560,6 +575,19 @@ begin
   Inc(References[N].SourceRange.EndPos.Column, ALength);
 end;
 
+{ TNEDEditorParserKeyword }
+
+constructor TNEDEditorParserKeyword.Create(const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum;
+  const AAction: TNEDParserKeywordActionEnum; const AExpectation: TNEDParserExpectationEnum; const AContextFlags: TNEDLineContextFlags);
+begin
+  inherited Create;
+  Kind := AKind;
+  Role := ARole;
+  Action := AAction;
+  Expectation := AExpectation;
+  ContextFlags := AContextFlags;
+end;
+
 { TNEDParserKeyword }
 
 destructor TNEDParserKeyword.Destroy;
@@ -568,7 +596,7 @@ begin
   inherited;
 end;
 
-class function TNEDParserKeyword.StructuralFrameKindToString(const Value: TNEDStructuralFrameKindEnum): String;
+class function TNEDParserKeyword.StructuralFrameKindToString(const Value: TNEDStructuralFrameKindEnum): TNEDString;
 begin
   case Value of
     sfkUnknown   : Result := 'Unknown';
@@ -612,7 +640,7 @@ begin
   end;
 end;
 
-class function TNEDParserKeyword.StringToStructuralFrameKind(Value: String): TNEDStructuralFrameKindEnum;
+class function TNEDParserKeyword.StringToStructuralFrameKind(Value: TNEDString): TNEDStructuralFrameKindEnum;
 begin
   Value := LowerCase(Value);
   Result := sfkUnknown;
@@ -671,7 +699,7 @@ begin
     Result := sfkFinally;
 end;
 
-class function TNEDParserKeyword.ParserKeywordRoleToString(const Value: TNEDParserKeywordRoleEnum): String;
+class function TNEDParserKeyword.ParserKeywordRoleToString(const Value: TNEDParserKeywordRoleEnum): TNEDString;
 begin
   case Value of
     pkrOther      : Result := 'Other';
@@ -688,7 +716,7 @@ begin
   end;
 end;
 
-class function TNEDParserKeyword.StringToParserKeywordRole(Value: String): TNEDParserKeywordRoleEnum;
+class function TNEDParserKeyword.StringToParserKeywordRole(Value: TNEDString): TNEDParserKeywordRoleEnum;
 begin
   Value := LowerCase(Value);
   Result := pkrOther;
@@ -711,7 +739,7 @@ begin
     Result := pkrStructural;
 end;
 
-class function TNEDParserKeyword.ParserKeywordActionToString(const Value: TNEDParserKeywordActionEnum): String;
+class function TNEDParserKeyword.ParserKeywordActionToString(const Value: TNEDParserKeywordActionEnum): TNEDString;
 begin
   case Value of
     pkaNone      : Result := 'None';
@@ -724,7 +752,7 @@ begin
   end;
 end;
 
-class function TNEDParserKeyword.StringToParserKeywordAction(Value: String): TNEDParserKeywordActionEnum;
+class function TNEDParserKeyword.StringToParserKeywordAction(Value: TNEDString): TNEDParserKeywordActionEnum;
 begin
   Value := LowerCase(Value);
   Result := pkaNone;
@@ -743,7 +771,7 @@ begin
     Result := pkaSetExpectation;
 end;
 
-class function TNEDParserKeyword.ParserExpectationToString(const Value: TNEDParserExpectationEnum): String;
+class function TNEDParserKeyword.ParserExpectationToString(const Value: TNEDParserExpectationEnum): TNEDString;
 begin
   case Value of
     peNone       : Result := 'None';
@@ -761,7 +789,7 @@ begin
   end;
 end;
 
-class function TNEDParserKeyword.StringToParserExpectation(Value: String): TNEDParserExpectationEnum;
+class function TNEDParserKeyword.StringToParserExpectation(Value: TNEDString): TNEDParserExpectationEnum;
 begin
   Value := LowerCase(Value);
   Result := peNone;
@@ -790,7 +818,7 @@ begin
     Result := peEnd;
 end;
 
-class function TNEDParserKeyword.LineContextFlagsToString(const Value: TNEDLineContextFlags): String;
+class function TNEDParserKeyword.LineContextFlagsToString(const Value: TNEDLineContextFlags): TNEDString;
 begin
   Result := '';
   //
@@ -922,11 +950,40 @@ begin
   end;
 end;
 
-function TNEDParserConfig.GetKeyword(const AText: UTF8String): TNEDParserKeyword;
+procedure TNEDParserConfig.Assign(const ASource: TNEDEditorHighlightSettings);
 var
   I: Integer;
-  S1: UTF8String;
-  S2: UTF8String;
+  Keyword: TNEDString;
+  KeywordKind: TNEDStructuralFrameKindEnum;
+  KeywordRole: TNEDParserKeywordRoleEnum;
+  KeywordAction: TNEDParserKeywordActionEnum;
+  KeywordExpectation: TNEDParserExpectationEnum;
+  KeywordContextFlags: TNEDLineContextFlags;
+begin
+  if ASource = Nil then
+    Exit;
+
+  FKeywords.Clear;
+  FCaseSensitive := ASource.CaseSensitive;
+
+  for i := 0 to ASource.Keywords.Count - 1 do begin
+    Keyword := ASource.Keywords.Strings[i];
+    KeywordKind := TNEDEditorParserKeyword(ASource.Keywords.Objects[i]).Kind;
+    KeywordRole := TNEDEditorParserKeyword(ASource.Keywords.Objects[i]).Role;
+    KeywordAction := TNEDEditorParserKeyword(ASource.Keywords.Objects[i]).Action;
+    KeywordExpectation := TNEDEditorParserKeyword(ASource.Keywords.Objects[i]).Expectation;
+    KeywordContextFlags := TNEDEditorParserKeyword(ASource.Keywords.Objects[i]).ContextFlags;
+    //
+    AddKeyword(Keyword, KeywordKind, KeywordRole, KeywordAction, KeywordExpectation, KeywordContextFlags);
+    Keyword := '';
+  end;
+end;
+
+function TNEDParserConfig.GetKeyword(const AText: TNEDString): TNEDParserKeyword;
+var
+  I: Integer;
+  S1: TNEDString;
+  S2: TNEDString;
 begin
   Result := nil;
 
@@ -935,8 +992,8 @@ begin
     S2 := AText;
 
     if not FCaseSensitive then begin
-      S1 := UTF8String(AnsiLowerCase(String(S1)));
-      S2 := UTF8String(AnsiLowerCase(String(S2)));
+      S1 := TNEDString(AnsiLowerCase(TNEDString(S1)));
+      S2 := TNEDString(AnsiLowerCase(TNEDString(S2)));
     end;
 
     if S1 = S2 then begin
@@ -1068,12 +1125,12 @@ begin
   Result := AddKeyword(AKeyword.Text, AKeyword.Kind, AKeyword.Role, AKeyword.Action, AKeyword.Expectation, AKeyword.ContextFlags);
 end;
 
-//function TNEDParserConfig.AddKeyword(const AText: UTF8String; const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum): TNEDParserKeyword;
+//function TNEDParserConfig.AddKeyword(const AText: TNEDString; const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum): TNEDParserKeyword;
 //begin
 //  Result := AddKeyword(AText, AKind, ARole, pkaNone, peNone, []);
 //end;
 
-function TNEDParserConfig.AddKeyword(const AText: UTF8String; const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum;
+function TNEDParserConfig.AddKeyword(const AText: TNEDString; const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum;
   const AAction: TNEDParserKeywordActionEnum; const AExpectation: TNEDParserExpectationEnum; const AContextFlags: TNEDLineContextFlags): TNEDParserKeyword;
 begin
   Result := TNEDParserKeyword.Create;
@@ -1088,7 +1145,7 @@ begin
   FKeywords.Add(Result);
 end;
 
-function TNEDParserConfig.FindKeyword(const AText: UTF8String): TNEDParserKeyword;
+function TNEDParserConfig.FindKeyword(const AText: TNEDString): TNEDParserKeyword;
 begin
   Result := GetKeyword(AText);
 end;
@@ -1142,7 +1199,7 @@ begin
   Result.StateID := 0;
 end;
 
-procedure TNEDParser.ParseRange(const AText: UTF8String; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ParseRange(const AText: TNEDString; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
 var
   I: Integer;
   Frame: TNEDStructuralFrame;
@@ -1232,14 +1289,14 @@ end;
 
 { Helper functions }
 
-function TNEDParser.GetTokenText(const AText: UTF8String; const AToken: TNEDTextToken): UTF8String;
+function TNEDParser.GetTokenText(const AText: TNEDString; const AToken: TNEDTextToken): TNEDString;
 begin
   Result := Copy(AText, AToken.Offset, AToken.Length);
 end;
 
-function TNEDParser.IsToken(const AText: UTF8String; const AToken: TNEDTextToken; const AValue: UTF8String): Boolean;
+function TNEDParser.IsToken(const AText: TNEDString; const AToken: TNEDTextToken; const AValue: TNEDString): Boolean;
 begin
-  Result := SameText(String(GetTokenText(AText, AToken)), String(AValue));
+  Result := SameText(TNEDString(GetTokenText(AText, AToken)), TNEDString(AValue));
 end;
 
 function TNEDParser.IsTokenKind(const AToken: TNEDTextToken; const AKind: TNEDTextTokenKindEnum): Boolean;
@@ -1247,7 +1304,7 @@ begin
   Result := AToken.Kind = AKind;
 end;
 
-function TNEDParser.TokenLocation(const AText: UTF8String; const AToken: TNEDTextToken): TNEDSourceLocation;
+function TNEDParser.TokenLocation(const AText: TNEDString; const AToken: TNEDTextToken): TNEDSourceLocation;
 var
   I: Integer;
 begin
@@ -1268,7 +1325,7 @@ begin
   end;
 end;
 
-function TNEDParser.TokenRange(const AText: UTF8String; const AToken: TNEDTextToken): TNEDSourceRange;
+function TNEDParser.TokenRange(const AText: TNEDString; const AToken: TNEDTextToken): TNEDSourceRange;
 begin
   Result.StartPos := TokenLocation(AText, AToken);
   Result.EndPos := Result.StartPos;
@@ -1425,7 +1482,7 @@ begin
   Result := H;
 end;
 
-procedure TNEDParser.PushFrame(var AState: TNEDParserState; const AKind: TNEDStructuralFrameKindEnum; const AName: UTF8String; const ALine, AColumn: Integer);
+procedure TNEDParser.PushFrame(var AState: TNEDParserState; const AKind: TNEDStructuralFrameKindEnum; const AName: TNEDString; const ALine, AColumn: Integer);
 var
   Frame: TNEDStructuralFrame;
   ParentScopeID: Cardinal;
@@ -1476,9 +1533,9 @@ begin
   AState.Structural.Expectation := peNone;
 end;
 
-procedure TNEDParser.ProcessKeyword(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ProcessKeyword(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
 var
-  Name: UTF8String;
+  Name: TNEDString;
   Keyword: TNEDParserKeyword;
   Location: TNEDSourceLocation;
   FrameKind: TNEDStructuralFrameKindEnum;
@@ -1834,9 +1891,9 @@ begin
   AState.Structural.Expectation := peNone;
 end;
 
-procedure TNEDParser.ProcessOperator(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ProcessOperator(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
 var
-  S: UTF8String;
+  S: TNEDString;
 begin
   S := GetTokenText(AText, AToken);
 
@@ -1901,7 +1958,7 @@ begin
   AState.Structural.Expectation := peExpression;
 end;
 
-procedure TNEDParser.ProcessToken(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ProcessToken(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
 begin
   case AToken.Kind of
     ttkKeyword: begin
@@ -1929,7 +1986,7 @@ begin
   end;
 end;
 
-procedure TNEDParser.UpdateExpectation(const AText: UTF8String; const AToken: TNEDTextToken; var AState: TNEDParserState);
+procedure TNEDParser.UpdateExpectation(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState);
 begin
   if AToken.Kind = ttkNumber then begin
     AState.Structural.Expectation := peNone;

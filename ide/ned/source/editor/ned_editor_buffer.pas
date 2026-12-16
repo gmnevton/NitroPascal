@@ -53,6 +53,7 @@ uses
   Classes,
   Graphics,
   Generics.Collections,
+  ned_common_simple_types,
   ned_editor_lexer,
   ned_editor_texer,
   ned_editor_parser;
@@ -92,7 +93,7 @@ type
   TNEDEditOperation = record
     Kind: TNEDEditOperationKindEnum;
     Position: TNEDTextPosition;
-    Text: String;
+    Text: TNEDString;
     Length: Integer;
     // affected line range
     StartLine: Integer;
@@ -296,13 +297,13 @@ type
   protected
     function GetObject(Index: Integer): TNEDLineProperties; reintroduce;
     procedure PutObject(Index: Integer; AObject: TNEDLineProperties); reintroduce;
-    procedure InsertItem(Index: Integer; const S: String; AObject: TNEDLineProperties); reintroduce;
+    procedure InsertItem(Index: Integer; const S: TNEDString; AObject: TNEDLineProperties); reintroduce;
   public
     function AddPair(const Name, Value: string; AObject: TNEDLineProperties): TStrings; reintroduce;
-    function AddObject(const S: String; AObject: TNEDLineProperties): Integer; reintroduce;
+    function AddObject(const S: TNEDString; AObject: TNEDLineProperties): Integer; reintroduce;
     procedure AddStrings(const Strings: TArray<string>; const Objects: TArray<TNEDLineProperties>); reintroduce;
     function IndexOfObject(AObject: TNEDLineProperties): Integer; reintroduce;
-    procedure InsertObject(Index: Integer; const S: String; AObject: TNEDLineProperties); reintroduce;
+    procedure InsertObject(Index: Integer; const S: TNEDString; AObject: TNEDLineProperties); reintroduce;
     //
     property Objects[Index: Integer]: TNEDLineProperties read GetObject write PutObject;
   end;
@@ -337,7 +338,7 @@ type
     LinesRange: TNEDTextRange;
 
     // progress
-    ProgressMessage: String;
+    ProgressMessage: TNEDString;
     ProgressMin: Integer;
     ProgressMax: Integer;
     ProgressPos: Integer;
@@ -373,7 +374,7 @@ type
     procedure DoDocumentReloaded; virtual;
     procedure DoDocumentReset; virtual;
     // progress notification
-    procedure DoProcessingProgress(const ProgressMessage: String; const ProgressMin, ProgressMax, ProgressPos: Integer); virtual;
+    procedure DoProcessingProgress(const ProgressMessage: TNEDString; const ProgressMin, ProgressMax, ProgressPos: Integer); virtual;
   public
     constructor Create(const ADocument: TNEDCustomDocument); reintroduce;
     destructor Destroy; override;
@@ -397,7 +398,7 @@ type
     procedure DocumentReloaded; virtual;
     procedure DocumentReset; virtual;
     // progress notification
-    procedure ProcessingProgress(const ProgressMessage: String; const ProgressMin, ProgressMax, ProgressPos: Integer); virtual;
+    procedure ProcessingProgress(const ProgressMessage: TNEDString; const ProgressMin, ProgressMax, ProgressPos: Integer); virtual;
     //
     property Enabled: Boolean read FEnabled write FEnabled;
     property OnDocumentChanged: TNEDDocumentChangedEvent read FOnDocumentChanged write FOnDocumentChanged;
@@ -411,7 +412,7 @@ type
 
   TNEDCustomDocument = class
   private
-    FFilePath: String;
+    FFilePath: TNEDString;
     FFileCreateDateTime: TDateTime;
     FFileModifyDateTime: TDateTime;
     FFileSize: UInt64;
@@ -422,7 +423,7 @@ type
     FEncodingWriteBOM: Boolean;
     FLines: TNEDStringList; // logical lines
     FDocumentAnalyzer: TNEDDocumentAnalyzer;
-    FInputBuffer: String; // piece table add buffer
+    FInputBuffer: TNEDString; // piece table add buffer
     FObservers: TList<TNEDDocumentObserver>; // attached views/services.
     // Undo / Redo
     FVersion: Integer;
@@ -431,7 +432,7 @@ type
     FInUndoRedo: Boolean;
     //
     FEmptyLineCreate: Boolean;
-    FLineBreak: String;
+    FLineBreak: TNEDString;
     FLineBreakLen: Integer;
     FNextLineId: Integer;
     // modification state
@@ -444,7 +445,7 @@ type
     procedure SetFileReadOnly(const Value: Boolean);
     procedure SetEncoding(const Value: TEncoding);
     procedure SetEncodingWriteBOM(const Value: Boolean);
-    procedure SetLineBreak(const Value: String);
+    procedure SetLineBreak(const Value: TNEDString);
   protected
     procedure NotifyObservers(Position: Integer; const Kind: TNEDDocumentChangeKindEnum; const Operation: TNEDEditOperationKindEnum; DeletedLen: Integer; InsertedLen: Integer); overload;
     procedure NotifyObservers(const Range: TNEDTextRange; const Kind: TNEDDocumentChangeKindEnum; const Operation: TNEDEditOperationKindEnum; DeletedLen: Integer; InsertedLen: Integer); overload;
@@ -452,7 +453,7 @@ type
     procedure NotifyLineInserted(LineIndex, MoveCursorToLine: Integer);
     procedure NotifyLineDeleted(const Operation: TNEDEditOperationKindEnum; LineIndex: Integer);
     procedure NotifyLineChanged(const Operation: TNEDEditOperationKindEnum; LineIndex: Integer);
-    procedure NotifyProgress(const ProgressMessage: String; const ProgressMin, ProgressMax, ProgressPos: Integer);
+    procedure NotifyProgress(const ProgressMessage: TNEDString; const ProgressMin, ProgressMax, ProgressPos: Integer);
     //
     //function FindPiece(Position: Integer; out PieceIndex: Integer; out PieceOffset: Integer): Boolean;
     // position conversion
@@ -474,7 +475,7 @@ type
     function GetNextLineId: Integer;
     function CreateLine: TNEDLineProperties;
     function CreatePiece: PNEDPiece;
-    procedure InsertLine(LineIndex, MoveCursorToLine: Integer; const LineText: String; const Line: TNEDLineProperties);
+    procedure InsertLine(LineIndex, MoveCursorToLine: Integer; const LineText: TNEDString; const Line: TNEDLineProperties);
     procedure DeleteLine(const Operation: TNEDEditOperationKindEnum; LineIndex: Integer);
     procedure MergeLines(const Operation: TNEDEditOperationKindEnum; FirstLine: Integer; var SecondLine: Integer);
   public
@@ -484,10 +485,10 @@ type
     // document lifecycle
     procedure Clear;
     //
-    procedure LoadFromFile(const FileName: String);
+    procedure LoadFromFile(const FileName: TNEDString);
     procedure Reload;
     procedure SaveToFile;
-    procedure SaveToFileAs(const FileName: String);
+    procedure SaveToFileAs(const FileName: TNEDString);
     //
     // update batching
     procedure BeginUpdate;
@@ -499,17 +500,17 @@ type
     procedure RemoveObserver(const Observer: TNEDDocumentObserver);
     //
     // editing
-    procedure Insert(const Position: Integer; const Text: String); overload;
-    procedure Insert(const LineColumn: TNEDTextPosition; const Text: String); overload;
-    procedure Insert(const Line, Column: Integer; const Text: String); overload;
+    procedure Insert(const Position: Integer; const Text: TNEDString); overload;
+    procedure Insert(const LineColumn: TNEDTextPosition; const Text: TNEDString); overload;
+    procedure Insert(const Line, Column: Integer; const Text: TNEDString); overload;
     //
     procedure Delete(const Position: Integer; const Count: Integer; const Backspace: Boolean); overload;
     procedure Delete(const LineColumn: TNEDTextPosition; const Count: Integer; const Backspace: Boolean); overload;
     procedure Delete(const Line, Column: Integer; const Count: Integer; const Backspace: Boolean); overload;
     //
-    procedure Replace(const Position: Integer; const Count: Integer; const Text: String); overload;
-    procedure Replace(const LineColumn: TNEDTextPosition; const Count: Integer; const Text: String); overload;
-    procedure Replace(const Line, Column: Integer; const Count: Integer; const Text: String); overload;
+    procedure Replace(const Position: Integer; const Count: Integer; const Text: TNEDString); overload;
+    procedure Replace(const LineColumn: TNEDTextPosition; const Count: Integer; const Text: TNEDString); overload;
+    procedure Replace(const Line, Column: Integer; const Count: Integer; const Text: TNEDString); overload;
     //
     // undo / redo
     procedure Undo;
@@ -519,12 +520,12 @@ type
     //
     // queries
     function GetLength: Integer;
-    function GetText: String;
-    function GetTextRange(Position: Integer; Count: Integer): String; overload;
-    function GetTextRange(Line, Column: Integer; Count: Integer): String; overload;
-    function GetOriginalLineText(LineIndex: Integer): String;
-    function GetLineText(LineIndex: Integer): String;
-    function GetChar(Index: Integer): Char;
+    function GetText: TNEDString;
+    function GetTextRange(Position: Integer; Count: Integer): TNEDString; overload;
+    function GetTextRange(Line, Column: Integer; Count: Integer): TNEDString; overload;
+    function GetOriginalLineText(LineIndex: Integer): TNEDString;
+    function GetLineText(LineIndex: Integer): TNEDString;
+    function GetChar(Index: Integer): TNEDChar;
     //
     // position conversion
     function PositionToLineColumn(Position: Integer; out Line: Integer; out Column: Integer): Boolean; overload;
@@ -541,7 +542,7 @@ type
     function IsModified: Boolean;
     //
     // properties
-    property FilePath: String read FFilePath; // write FFilePath;
+    property FilePath: TNEDString read FFilePath; // write FFilePath;
     property FileCreateDateTime: TDateTime read FFileCreateDateTime;
     property FileModifyDateTime: TDateTime read FFileModifyDateTime;
     property FileSize: UInt64 read FFileSize;
@@ -553,7 +554,7 @@ type
     property EncodingWriteBOM: Boolean read FEncodingWriteBOM write SetEncodingWriteBOM;
     property FileLength: Integer read GetLength;
     property Modified: Boolean read FModified;
-    property LineBreak: String read FLineBreak write SetLineBreak;
+    property LineBreak: TNEDString read FLineBreak write SetLineBreak;
     property LineProperties[Index: Integer]: TNEDLineProperties read GetLineProperties;
     property LineTokens[Index: Integer]: TNEDLineTokens read GetLineTokens;
     property Version: Integer read FVersion;
@@ -1185,7 +1186,7 @@ end;
 procedure TNEDDocumentAnalyzer.AnalyzeLine(ADocument: TNEDCustomDocument; ALine: Integer; AInState: TNEDParserState); //; out AAnalysis: TNEDLineAnalysis);
 var
   Props: TNEDLineProperties;
-  LineText: UTF8String;
+  LineText: TNEDString;
 //  Context: TNEDLineContext;
 begin
   if Analysis = Nil then
@@ -1219,7 +1220,7 @@ begin
   inherited PutObject(Index, AObject);
 end;
 
-procedure TNEDStringList.InsertItem(Index: Integer; const S: String; AObject: TNEDLineProperties);
+procedure TNEDStringList.InsertItem(Index: Integer; const S: TNEDString; AObject: TNEDLineProperties);
 begin
   inherited InsertItem(Index, S, AObject);
 end;
@@ -1229,7 +1230,7 @@ begin
   Result := inherited AddPair(Name, Value, AObject);
 end;
 
-function TNEDStringList.AddObject(const S: String; AObject: TNEDLineProperties): Integer;
+function TNEDStringList.AddObject(const S: TNEDString; AObject: TNEDLineProperties): Integer;
 begin
   Result := inherited AddObject(S, AObject);
 end;
@@ -1255,7 +1256,7 @@ begin
   Result := inherited IndexOfObject(AObject);
 end;
 
-procedure TNEDStringList.InsertObject(Index: Integer; const S: String; AObject: TNEDLineProperties);
+procedure TNEDStringList.InsertObject(Index: Integer; const S: TNEDString; AObject: TNEDLineProperties);
 begin
   inherited InsertObject(Index, S, AObject);
 end;
@@ -1343,7 +1344,7 @@ begin
   // default implementation
 end;
 
-procedure TNEDDocumentObserver.DoProcessingProgress(const ProgressMessage: String; const ProgressMin, ProgressMax, ProgressPos: Integer);
+procedure TNEDDocumentObserver.DoProcessingProgress(const ProgressMessage: TNEDString; const ProgressMin, ProgressMax, ProgressPos: Integer);
 var
   Change: TNEDDocumentChangeInfo;
 begin
@@ -1491,7 +1492,7 @@ begin
   DoDocumentReset;
 end;
 
-procedure TNEDDocumentObserver.ProcessingProgress(const ProgressMessage: String; const ProgressMin, ProgressMax, ProgressPos: Integer);
+procedure TNEDDocumentObserver.ProcessingProgress(const ProgressMessage: TNEDString; const ProgressMin, ProgressMax, ProgressPos: Integer);
 begin
   if not FEnabled then
     Exit;
@@ -1602,7 +1603,7 @@ begin
   end;
 end;
 
-procedure TNEDCustomDocument.SetLineBreak(const Value: String);
+procedure TNEDCustomDocument.SetLineBreak(const Value: TNEDString);
 begin
   if FLineBreak <> Value then begin
     FLineBreak := Value;
@@ -1673,7 +1674,7 @@ begin
     Observer.LineChanged(Operation, LineIndex);
 end;
 
-procedure TNEDCustomDocument.NotifyProgress(const ProgressMessage: String; const ProgressMin, ProgressMax, ProgressPos: Integer);
+procedure TNEDCustomDocument.NotifyProgress(const ProgressMessage: TNEDString; const ProgressMin, ProgressMax, ProgressPos: Integer);
 var
   Observer: TNEDDocumentObserver;
 begin
@@ -1825,7 +1826,7 @@ begin
 //  Inc(FNextPieceId);
 end;
 
-procedure TNEDCustomDocument.InsertLine(LineIndex, MoveCursorToLine: Integer; const LineText: String; const Line: TNEDLineProperties);
+procedure TNEDCustomDocument.InsertLine(LineIndex, MoveCursorToLine: Integer; const LineText: TNEDString; const Line: TNEDLineProperties);
 begin
   FLines.InsertObject(LineIndex, LineText, Line);
   Line.UpdateLength;
@@ -1922,7 +1923,7 @@ begin
   end;
 end;
 
-procedure TNEDCustomDocument.LoadFromFile(const FileName: String);
+procedure TNEDCustomDocument.LoadFromFile(const FileName: TNEDString);
 var
   LineObj: TNEDLineProperties;
   Piece: PNEDPiece;
@@ -2011,7 +2012,7 @@ begin
   end;
 end;
 
-procedure TNEDCustomDocument.SaveToFileAs(const FileName: String);
+procedure TNEDCustomDocument.SaveToFileAs(const FileName: TNEDString);
 begin
   FFilePath := FileName;
   SaveToFile;
@@ -2122,7 +2123,7 @@ begin
     FObservers.Remove(Observer);
 end;
 
-procedure TNEDCustomDocument.Insert(const Position: Integer; const Text: String);
+procedure TNEDCustomDocument.Insert(const Position: Integer; const Text: TNEDString);
 var
   LineIndex: Integer;
   Column: Integer;
@@ -2136,7 +2137,7 @@ begin
   Insert(LineIndex, Column, Text);
 end;
 
-procedure TNEDCustomDocument.Insert(const LineColumn: TNEDTextPosition; const Text: String);
+procedure TNEDCustomDocument.Insert(const LineColumn: TNEDTextPosition; const Text: TNEDString);
 begin
   if Text = '' then
     Exit;
@@ -2144,7 +2145,7 @@ begin
   Insert(LineColumn.Line, LineColumn.Column, Text);
 end;
 
-procedure TNEDCustomDocument.Insert(const Line, Column: Integer; const Text: String);
+procedure TNEDCustomDocument.Insert(const Line, Column: Integer; const Text: TNEDString);
 var
   LineProperties: TNEDLineProperties;
   TextLength: Integer;
@@ -2154,7 +2155,7 @@ var
   I: Integer;
   NewLine: TNEDLineProperties;
   UndoOp: TNEDEditOperation;
-  RemainingLineText: String;
+  RemainingLineText: TNEDString;
   RemainingLineTextLen: Integer;
 //  Kind: TNEDDocumentChangeKindEnum;
   AffectedStartLine: Integer;
@@ -2355,7 +2356,7 @@ var
   EndLine: Integer;
   EndColumn: Integer;
   UndoOp: TNEDEditOperation;
-  DeletedText: String;
+  DeletedText: TNEDString;
   ChangeKind: TNEDDocumentChangeKindEnum;
   Operation: TNEDEditOperationKindEnum;
   AffectedStartLine: Integer;
@@ -2479,19 +2480,19 @@ begin
   NotifyObservers(TNEDTextRange.LineColumn(AffectedStartLine, StartColumn, AffectedEndLine, 0), ChangeKind, Operation, Count, 0);
 end;
 
-procedure TNEDCustomDocument.Replace(const Position, Count: Integer; const Text: String);
+procedure TNEDCustomDocument.Replace(const Position, Count: Integer; const Text: TNEDString);
 begin
   Delete(Position, Count, False);
   Insert(Position, Text);
 end;
 
-procedure TNEDCustomDocument.Replace(const LineColumn: TNEDTextPosition; const Count: Integer; const Text: String);
+procedure TNEDCustomDocument.Replace(const LineColumn: TNEDTextPosition; const Count: Integer; const Text: TNEDString);
 begin
   Delete(LineColumn, Count, False);
   Insert(LineColumn, Text);
 end;
 
-procedure TNEDCustomDocument.Replace(const Line, Column, Count: Integer; const Text: String);
+procedure TNEDCustomDocument.Replace(const Line, Column, Count: Integer; const Text: TNEDString);
 begin
   Delete(Line, Column, Count, False);
   Insert(Line, Column, Text);
@@ -2558,7 +2559,7 @@ begin
   Result := FLength;
 end;
 
-function TNEDCustomDocument.GetText: String;
+function TNEDCustomDocument.GetText: TNEDString;
 var
   SB: TStringBuilder;
   LineProp: TNEDLineProperties;
@@ -2581,9 +2582,9 @@ begin
   end;
 end;
 
-function TNEDCustomDocument.GetTextRange(Position, Count: Integer): String;
+function TNEDCustomDocument.GetTextRange(Position, Count: Integer): TNEDString;
 var
-  S: String;
+  S: TNEDString;
 begin
   S := GetText;
 
@@ -2599,9 +2600,9 @@ begin
   Result := Copy(S, Position + 1, Count);
 end;
 
-function TNEDCustomDocument.GetTextRange(Line, Column: Integer; Count: Integer): String;
+function TNEDCustomDocument.GetTextRange(Line, Column: Integer; Count: Integer): TNEDString;
 var
-  S: String;
+  S: TNEDString;
 begin
   Result := '';
 
@@ -2636,7 +2637,7 @@ begin
   end;
 end;
 
-function TNEDCustomDocument.GetOriginalLineText(LineIndex: Integer): String;
+function TNEDCustomDocument.GetOriginalLineText(LineIndex: Integer): TNEDString;
 begin
   Result := '';
 
@@ -2646,13 +2647,13 @@ begin
   Result := FLines.Strings[LineIndex];
 end;
 
-function TNEDCustomDocument.GetLineText(LineIndex: Integer): String;
+function TNEDCustomDocument.GetLineText(LineIndex: Integer): TNEDString;
 var
   Line: TNEDLineProperties;
   Piece: PNEDPiece;
   I: Integer;
   SB: TStringBuilder;
-  OriginalLineText: String;
+  OriginalLineText: TNEDString;
   OrginLineIndex, OrginLineColumn: Integer;
 begin
   Result := '';
@@ -2695,9 +2696,9 @@ begin
   end;
 end;
 
-function TNEDCustomDocument.GetChar(Index: Integer): Char;
+function TNEDCustomDocument.GetChar(Index: Integer): TNEDChar;
 var
-  S: String;
+  S: TNEDString;
 begin
   S := GetText;
 

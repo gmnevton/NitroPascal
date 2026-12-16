@@ -31,6 +31,7 @@ uses
   UCL.Edit,
   UCL.CheckBox,
   uFolders,
+  ned_common_simple_types,
   ned_profiles;
 
 type
@@ -72,7 +73,7 @@ type
     procedure edProfileInputNameKeyPress(Sender: TObject; var Key: Char);
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
   private
-    FProfilesPath: String;
+    FProfilesPath: TNEDString;
     ProfilesView: TEntryView;
     FSelectedProfile: TNEDProfile;
     //

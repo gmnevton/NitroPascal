@@ -28,10 +28,10 @@ type
   private
     FProject: TNEDProject;
     //
-    FName: String;
-    FFileName: String;
-    FFilePath: String;
-    FFullFilePath: String;
+    FName: TNEDString;
+    FFileName: TNEDString;
+    FFilePath: TNEDString;
+    FFullFilePath: TNEDString;
     FCreateDate: TDateTime;
     FModifyDate: TDateTime;
     FLastOpenedDate: TDateTime;
@@ -44,17 +44,19 @@ type
     //
     procedure TimerTick(Sender: TObject);
   protected
-    function GetFullFilePath: String;
+    function GetFullFilePath: TNEDString;
+    function GetAbsoulteFilePath: TNEDString;
   public
     constructor Create(const AOwner: TNEDProject);
     destructor Destroy; override;
     //
     procedure Load(const AStorage: TJSONVerySimple; const ANode: TJSONNode);
     //
-    property Name: String read FName;
-    property FileName: String read FFileName;
-    property FilePath: String read FFilePath;
-    property FullFilePath: String read GetFullFilePath;
+    property Name: TNEDString read FName;
+    property FileName: TNEDString read FFileName;
+    property FilePath: TNEDString read FFilePath;
+    property FullFilePath: TNEDString read GetFullFilePath;
+    property AbsoluteFilePath: TNEDString read GetAbsoulteFilePath;
     property CreateDate: TDateTime read FCreateDate;
     property ModifyDate: TDateTime read FModifyDate;
     property LastOpenedDate: TDateTime read FLastOpenedDate;
@@ -71,19 +73,19 @@ type
 
   TNEDProjectType = class
   public
-    class function ProjectTypeToString(const AValue: TNEDProjectTypeEnum): String;
-    class function StringToProjectType(AValue: String): TNEDProjectTypeEnum;
+    class function ProjectTypeToString(const AValue: TNEDProjectTypeEnum): TNEDString;
+    class function StringToProjectType(AValue: TNEDString): TNEDProjectTypeEnum;
   end;
 
   TNEDProject = class
   private
     FID: TNEDUniqueID;
     FType: TNEDProjectTypeEnum;
-    FName: String;
-    FFileName: String;
-    FFilePath: String;
-    FFullFilePath: String;
-    FDescription: String;
+    FName: TNEDString;
+    FFileName: TNEDString;
+    FFilePath: TNEDString;
+    FFullFilePath: TNEDString;
+    FDescription: TNEDString;
     FCreateDate: TDateTime;
     FModifyDate: TDateTime;
     FLastOpenedDate: TDateTime;
@@ -104,7 +106,7 @@ type
     procedure ReadFiles(const AStorage: TJSONVerySimple; const ARootNode: TJSONNode);
     procedure ReadFile(const AStorage: TJSONVerySimple; const ANode: TJSONNode; const AList: TObjectList<TNEDProjectFile>);
     procedure ListFiles(const AFilesEntry: TEntryItem);
-    function GetFullFilePath: String;
+    function GetFullFilePath: TNEDString;
     function GetFilesCount: Integer;
     function GetFile(const Index: Integer): TNEDProjectFile;
     function GetEditorsCount: Integer;
@@ -112,12 +114,12 @@ type
   public
     constructor Create; overload;
     constructor Create(const AStorage: TJSONVerySimple; const ANode: TJSONNode); overload;
-    constructor Create(const AType: TNEDProjectTypeEnum; const AProjectPath: String); overload;
-    constructor Create(const AType: TNEDProjectTypeEnum; const AProjectPath, AProjectName: String); overload;
+    constructor Create(const AType: TNEDProjectTypeEnum; const AProjectPath: TNEDString); overload;
+    constructor Create(const AType: TNEDProjectTypeEnum; const AProjectPath, AProjectName: TNEDString); overload;
     destructor Destroy; override;
     //
     function  CreateWorkspaceEntries(const AProjectGroup: TEntryItem): TEntryItem;
-    function  ContainsFile(const AFilePath: String): Boolean;
+    function  ContainsFile(const AFilePath: TNEDString): Boolean;
     procedure AddEditor(const AEditorContext: TNEDEditorContext);
     procedure OpenEditors;
     procedure OpenEditor(const AEditorContext: TNEDEditorContext);
@@ -127,13 +129,15 @@ type
     procedure Touch;
     procedure Save;
     //
+    function FindFile(const AFilePath: TNEDString): TNEDProjectFile;
+    //
     property ID: TNEDUniqueID read FID;
     property &Type: TNEDProjectTypeEnum read FType;
-    property Name: String read FName;
-    property FileName: String read FFileName;
-    property FilePath: String read FFilePath;
-    property FullFilePath: String read GetFullFilePath;
-    property Description: String read FDescription;
+    property Name: TNEDString read FName;
+    property FileName: TNEDString read FFileName;
+    property FilePath: TNEDString read FFilePath;
+    property FullFilePath: TNEDString read GetFullFilePath;
+    property Description: TNEDString read FDescription;
     property CreateDate: TDateTime read FCreateDate;
     property ModifyDate: TDateTime read FModifyDate;
     property LastOpenedDate: TDateTime read FLastOpenedDate;
@@ -153,8 +157,18 @@ type
 implementation
 
 uses
+  Windows,
+  ShLwApi,
   ned_home_page,
   ned_json_config_utils;
+
+function RelToAbs(const BasePath, RelPath: TNEDString): TNEDString;
+var
+  Dst: Array[0..MAX_PATH-1] of Char; // you must be loving C and buffer overflows everywhere
+begin
+  PathCanonicalize(@Dst[0], PChar(IncludeTrailingBackslash(BasePath) + RelPath));
+  Result := Dst;
+end;
 
 { TNEDProjectFile }
 
@@ -209,11 +223,16 @@ begin
   FTimeUsedMinutes := AStorage.NodeAsInteger(ANode, 'TimeUsedMinutes', 0);
 end;
 
-function TNEDProjectFile.GetFullFilePath: String;
+function TNEDProjectFile.GetFullFilePath: TNEDString;
 begin
   if Length(FFullFilePath) = 0 then
     FFullFilePath := IncludeTrailingPathDelimiter(FFilePath) + FFileName;
   Result := FFullFilePath;
+end;
+
+function TNEDProjectFile.GetAbsoulteFilePath: TNEDString;
+begin
+  Result := RelToAbs(FProject.FilePath, Self.FullFilePath);
 end;
 
 procedure TNEDProjectFile.TimerTick(Sender: TObject);
@@ -224,7 +243,7 @@ end;
 
 { TNEDProjectType }
 
-class function TNEDProjectType.ProjectTypeToString(const AValue: TNEDProjectTypeEnum): String;
+class function TNEDProjectType.ProjectTypeToString(const AValue: TNEDProjectTypeEnum): TNEDString;
 begin
   Result := 'unknown';
   if AValue = ptProject then
@@ -235,7 +254,7 @@ begin
     Result := 'file';
 end;
 
-class function TNEDProjectType.StringToProjectType(AValue: String): TNEDProjectTypeEnum;
+class function TNEDProjectType.StringToProjectType(AValue: TNEDString): TNEDProjectTypeEnum;
 begin
   Result := ptUnknown;
   AValue := LowerCase(AValue);
@@ -297,7 +316,7 @@ begin
   ReadFiles(AStorage, ANode.FindNode('Files', [jtObject]));
 end;
 
-constructor TNEDProject.Create(const AType: TNEDProjectTypeEnum; const AProjectPath: String);
+constructor TNEDProject.Create(const AType: TNEDProjectTypeEnum; const AProjectPath: TNEDString);
 begin
   Create;
   //
@@ -314,7 +333,7 @@ begin
   FDescription := '';
 end;
 
-constructor TNEDProject.Create(const AType: TNEDProjectTypeEnum; const AProjectPath, AProjectName: String);
+constructor TNEDProject.Create(const AType: TNEDProjectTypeEnum; const AProjectPath, AProjectName: TNEDString);
 begin
   Create;
   //
@@ -413,7 +432,7 @@ begin
   AFilesEntry.Expand;
 end;
 
-function TNEDProject.GetFullFilePath: String;
+function TNEDProject.GetFullFilePath: TNEDString;
 begin
   if Length(FFullFilePath) = 0 then
     FFullFilePath := IncludeTrailingPathDelimiter(FFilePath) + FFileName;
@@ -472,7 +491,7 @@ begin
   ListFiles(FFilesEntry);
 end;
 
-function TNEDProject.ContainsFile(const AFilePath: String): Boolean;
+function TNEDProject.ContainsFile(const AFilePath: TNEDString): Boolean;
 var
   i: Integer;
   ProjectFile: TNEDProjectFile;
@@ -480,7 +499,7 @@ begin
   Result := False;
   for i := 0 to FFiles.Count - 1 do begin
     ProjectFile := FFiles.Items[i];
-    if SameText(ProjectFile.FullFilePath, AFilePath) then begin
+    if SameText(ProjectFile.AbsoluteFilePath, AFilePath) then begin
       Result := True;
       Exit;
     end;
@@ -541,6 +560,19 @@ begin
 
   except
 
+  end;
+end;
+
+function TNEDProject.FindFile(const AFilePath: TNEDString): TNEDProjectFile;
+var
+  i: Integer;
+  ProjectFile: TNEDProjectFile;
+begin
+  Result := Nil;
+  for i := 0 to FFiles.Count - 1 do begin
+    ProjectFile := FFiles.Items[i];
+    if SameText(ProjectFile.AbsoluteFilePath, AFilePath) then
+      Exit(ProjectFile);
   end;
 end;
 

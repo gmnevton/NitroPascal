@@ -17,9 +17,10 @@ uses
   Classes,
   Graphics,
   Generics.Collections,
+  ned_common_simple_types,
   ned_editor_lexer,
-  ned_editor_types;
-
+  ned_editor_types,
+  ned_editor_highlighter_profiles;
 
 // SOURCE
 //   │
@@ -83,7 +84,7 @@ type
     TextAlignment: TVerticalAlignment; // vtop, vcenter, vbottom
     WordBreak: Boolean; // this character token is a line break
     WordWrap: Boolean; // internal; wrap line in this place while rendering
-    //LineBreak: String; // oryginal line break
+    //LineBreak: TNEDString; // oryginal line break
     //OriginalLineBreakType: TNEDTextLineBreakStyleEnum;
     //LineBreakType: TNEDTextLineBreakStyleEnum;
     LetterSpacing: Integer;
@@ -129,8 +130,8 @@ type
 
 { Keyword collection }
 
-  TNEDTextSetArray = TArray<String>;
-  TNEDTextSetCharSet = TArray<Char>;
+  TNEDTextSetArray = TArray<TNEDString>;
+  TNEDTextSetCharSet = TArray<TNEDChar>;
   TNEDIntegerArray = TArray<Integer>;
   TNEDLengthIndex = TArray<TNEDIntegerArray>;
 
@@ -140,7 +141,7 @@ type
     //
     FTextSetArrayCache: TNEDTextSetArray;
     FTextSetCharSetCache: TNEDTextSetCharSet;
-    FTextSetStringCache: UTF8String;
+    FTextSetStringCache: TNEDString;
     //
     FTextSetArrayCacheValid: Boolean;
     FTextSetCharSetCacheValid: Boolean;
@@ -149,7 +150,7 @@ type
     FLengthIndex: TNEDLengthIndex;
     //
     function GetCount: Integer;
-    function GetTexts(AIndex: Integer): String;
+    function GetTexts(AIndex: Integer): TNEDString;
     function GetCaseSensitive: Boolean;
     procedure SetCaseSensitive(const Value: Boolean);
     function BuildLengthIndex(const AItems: TNEDTextSetArray): TNEDLengthIndex;
@@ -161,17 +162,17 @@ type
     procedure ClearCache;
     procedure Assign(const ATextSet: TNEDTextSet); overload; inline;
     procedure Assign(const AStringList: TStringList); overload; inline;
-    procedure Add(const AText: String);
+    procedure Add(const AText: TNEDString);
     procedure AddText(const ATextSet: TNEDTextSetArray);
     //
-    function Contains(const ASearch: String): Boolean;
-    function PosInArrayExactIndexed(const ASearch: String): Integer;
+    function Contains(const ASearch: TNEDString): Boolean;
+    function PosInArrayExactIndexed(const ASearch: TNEDString): Integer;
     function ToArray: TNEDTextSetArray;
     function ToCharSet: TNEDTextSetCharSet;
-    function ToString: UTF8String;
+    function ToString: TNEDString;
     //
     property Count: Integer read GetCount;
-    property Texts[AIndex: Integer]: String read GetTexts;
+    property Texts[AIndex: Integer]: TNEDString read GetTexts;
     property CaseSensitive: Boolean read GetCaseSensitive write SetCaseSensitive;
   end;
 
@@ -201,14 +202,14 @@ type
 
   TNEDTexerConfig = class
   private
-    FWhitespaceCharSet: UTF8String; // ' ', #9, #10, #13
+    FWhitespaceCharSet: TNEDString; // ' ', #9, #10, #13
     //
-    FIdentifierCharSet: UTF8String; // a..z, A..Z, 0..9, _
+    FIdentifierCharSet: TNEDString; // a..z, A..Z, 0..9, _
     FIdentifierUnderscoreStart: Boolean; // _ident
     FIdentifierNumberStart: Boolean; // 0ident
     FIdentifierCanContainDash: Boolean; // some-type
     //
-    FNumberCharSet: UTF8String; // 0..9, '.', '_', x/X, b/B, o/O, e/E, +, -
+    FNumberCharSet: TNEDString; // 0..9, '.', '_', x/X, b/B, o/O, e/E, +, -
     FNumberUnderscoreStart: Boolean; // _0123
     FNumberNumberStart: Boolean; // 00C0FE
     FNumberCanContainDash: Boolean; // 00-00
@@ -228,13 +229,13 @@ type
     FDirectiveCanContainDash: Boolean; // {$program-type Windows32 GUI} {$search-path '..\\..\\concepts\\'}
     FCompilerVariableCanContainDash: Boolean; // %project-name%
 
-    FHexPrefix: UTF8String; // 0xABCD, $ABCD
-    FHexSuffix: UTF8String; // 0ABCDH or 0ABCDh - assembler
-    FBinaryPrefix: UTF8String; // 0b01010101
-    FBinarySuffix: UTF8String; // 01010101b
-    FOctalPrefix: UTF8String; // 0o01234567
-    FOctalSuffix: UTF8String; // 01234567o
-    FExtendedSuffix: UTF8String; // 1.123e4 or 1.123E4
+    FHexPrefix: TNEDString; // 0xABCD, $ABCD
+    FHexSuffix: TNEDString; // 0ABCDH or 0ABCDh - assembler
+    FBinaryPrefix: TNEDString; // 0b01010101
+    FBinarySuffix: TNEDString; // 01010101b
+    FOctalPrefix: TNEDString; // 0o01234567
+    FOctalSuffix: TNEDString; // 01234567o
+    FExtendedSuffix: TNEDString; // 1.123e4 or 1.123E4
 
     FDecimalSeparator: UTF8Char;
     FAllowUnderscoreNumbers: Boolean;
@@ -246,22 +247,24 @@ type
   public
     constructor Create;
     destructor Destroy; override;
-    procedure Assign(const ASource: TNEDTexerConfig);
+    procedure Assign(const ASource: TNEDTexerConfig); overload;
+    procedure Assign(const ASource: TNEDEditorHighlightSettings); overload;
+
     //
     procedure Clear;
     procedure Reset;
     procedure ClearCommentDelimiters;
     procedure AddCommentDelimiter(const ADelimiter: TNEDLexicalDelimiterPair); overload;
-    procedure AddCommentDelimiter(const AType: TNEDLexicalCommentTypeEnum; const AStartDelimiter, AEndDelimiter: String; const ACanNest, ACanBeNested: Boolean); overload;
+    procedure AddCommentDelimiter(const AType: TNEDLexicalCommentTypeEnum; const AStartDelimiter, AEndDelimiter: TNEDString; const ACanNest, ACanBeNested: Boolean); overload;
     //
-    property WhitespaceCharSet: UTF8String read FWhitespaceCharSet write FWhitespaceCharSet;
+    property WhitespaceCharSet: TNEDString read FWhitespaceCharSet write FWhitespaceCharSet;
     //
-    property IdentifierCharSet: UTF8String read FIdentifierCharSet write FIdentifierCharSet;
+    property IdentifierCharSet: TNEDString read FIdentifierCharSet write FIdentifierCharSet;
     property IdentifierUnderscoreStart: Boolean read FIdentifierUnderscoreStart write FIdentifierUnderscoreStart;
     property IdentifierNumberStart: Boolean read FIdentifierNumberStart write FIdentifierNumberStart;
     property IdentifierCanContainDash: Boolean read FIdentifierCanContainDash write FIdentifierCanContainDash;
     //
-    property NumberCharSet: UTF8String read FNumberCharSet write FNumberCharSet;
+    property NumberCharSet: TNEDString read FNumberCharSet write FNumberCharSet;
     property NumberUnderscoreStart: Boolean read FNumberUnderscoreStart write FNumberUnderscoreStart;
     property NumberNumberStart: Boolean read FNumberNumberStart write FNumberNumberStart;
     property NumberCanContainDash: Boolean read FNumberCanContainDash write FNumberCanContainDash;
@@ -282,13 +285,13 @@ type
     property DirectiveCanContainDash: Boolean read FDirectiveCanContainDash write FDirectiveCanContainDash;
     property CompilerVariableCanContainDash: Boolean read FCompilerVariableCanContainDash write FCompilerVariableCanContainDash;
     //
-    property HexPrefix: UTF8String read FHexPrefix write FHexPrefix;
-    property HexSuffix: UTF8String read FHexSuffix write FHexSuffix;
-    property BinaryPrefix: UTF8String read FBinaryPrefix write FBinaryPrefix;
-    property BinarySuffix: UTF8String read FBinarySuffix write FBinarySuffix;
-    property OctalPrefix: UTF8String read FOctalPrefix write FOctalPrefix;
-    property OctalSuffix: UTF8String read FOctalSuffix write FOctalSuffix;
-    property ExtendedSuffix: UTF8String read FExtendedSuffix write FExtendedSuffix;
+    property HexPrefix: TNEDString read FHexPrefix write FHexPrefix;
+    property HexSuffix: TNEDString read FHexSuffix write FHexSuffix;
+    property BinaryPrefix: TNEDString read FBinaryPrefix write FBinaryPrefix;
+    property BinarySuffix: TNEDString read FBinarySuffix write FBinarySuffix;
+    property OctalPrefix: TNEDString read FOctalPrefix write FOctalPrefix;
+    property OctalSuffix: TNEDString read FOctalSuffix write FOctalSuffix;
+    property ExtendedSuffix: TNEDString read FExtendedSuffix write FExtendedSuffix;
     //
     property DecimalSeparator: UTF8Char read FDecimalSeparator write FDecimalSeparator;
     property AllowUnderscoreNumbers: Boolean read FAllowUnderscoreNumbers write FAllowUnderscoreNumbers;
@@ -304,7 +307,7 @@ type
     FConfig: TNEDTexerConfig;
     //
     FLine: Integer;
-    FText: UTF8String;
+    FText: TNEDString;
     FTokens: TNEDLineTokens; // TNEDTextTokenList;
     //
     FCurrentOffset: Integer;
@@ -323,11 +326,11 @@ type
     //
     function IsOperatorChar(AChar: UTF8Char): Boolean;
     function IsPunctuationChar(AChar: UTF8Char): Boolean;
-    function IsKeyword(const AIdentifier: UTF8String): Boolean;
-    function IsDirectiveKeyword(const AIdentifier: UTF8String): Boolean;
-    function IsCompilerVariableKeyword(const AIdentifier: UTF8String): Boolean;
+    function IsKeyword(const AIdentifier: TNEDString): Boolean;
+    function IsDirectiveKeyword(const AIdentifier: TNEDString): Boolean;
+    function IsCompilerVariableKeyword(const AIdentifier: TNEDString): Boolean;
     //
-    function GetText(const AOffset, ALength: Integer): UTF8String;
+    function GetText(const AOffset, ALength: Integer): TNEDString;
     //
     procedure AddToken(const AKind: TNEDTextTokenKindEnum; const AOffset, ALength: Integer);
     //
@@ -351,10 +354,10 @@ type
     procedure Clear;
     procedure Reset;
     //
-    procedure SetText(const ALine: Integer; const AText: UTF8String; const AInState: TNEDLexicalState);
+    procedure SetText(const ALine: Integer; const AText: TNEDString; const AInState: TNEDLexicalState);
     procedure Tex;
     //
-    property Text: UTF8String read FText;
+    property Text: TNEDString read FText;
     //
     property Lexer: TNEDLexer read FLexer;
     property Config: TNEDTexerConfig read FConfig;
@@ -520,7 +523,7 @@ begin
   Result := FTextSet.Count;
 end;
 
-function TNEDTextSet.GetTexts(AIndex: Integer): string;
+function TNEDTextSet.GetTexts(AIndex: Integer): TNEDString;
 begin
   Result := FTextSet[AIndex];
 end;
@@ -610,7 +613,7 @@ begin
   FLengthIndex := BuildLengthIndex(ToArray);
 end;
 
-procedure TNEDTextSet.Add(const AText: String);
+procedure TNEDTextSet.Add(const AText: TNEDString);
 begin
   if AText = '' then
     Exit;
@@ -630,12 +633,12 @@ begin
   FLengthIndex := BuildLengthIndex(ToArray);
 end;
 
-function TNEDTextSet.Contains(const ASearch: String): Boolean;
+function TNEDTextSet.Contains(const ASearch: TNEDString): Boolean;
 begin
   Result := FTextSet.IndexOf(ASearch) >= 0;
 end;
 
-function TNEDTextSet.PosInArrayExactIndexed(const ASearch: String): Integer;
+function TNEDTextSet.PosInArrayExactIndexed(const ASearch: TNEDString): Integer;
 var
   I, L: Integer;
 begin
@@ -669,7 +672,7 @@ end;
 function TNEDTextSet.ToCharSet: TNEDTextSetCharSet;
 var
   I: Integer;
-  temp: String;
+  temp: TNEDString;
 begin
   if FTextSetCharSetCacheValid then begin
     Exit(FTextSetCharSetCache);
@@ -686,7 +689,7 @@ begin
   FTextSetCharSetCacheValid := True;
 end;
 
-function TNEDTextSet.ToString: UTF8String;
+function TNEDTextSet.ToString: TNEDString;
 var
   I: Integer;
 begin
@@ -883,6 +886,71 @@ begin
   FCaseSensitive := ASource.CaseSensitive;
 end;
 
+procedure TNEDTexerConfig.Assign(const ASource: TNEDEditorHighlightSettings);
+var
+  i, len: Integer;
+begin
+  if ASource = nil then
+    Exit;
+
+  Clear;
+  //
+  FWhitespaceCharSet := ASource.WhitespaceCharSet;
+  //
+  FIdentifierCharSet := ASource.IdentifierRuleSet.CharSet;
+  FIdentifierUnderscoreStart := ASource.IdentifierRuleSet.UnderscoreStart;
+  FIdentifierNumberStart := ASource.IdentifierRuleSet.NumberStart;
+  FIdentifierCanContainDash := ASource.IdentifierRuleSet.CanContainDash;
+  //
+  FNumberCharSet := ASource.NumberRuleSet.CharSet;
+  FNumberUnderscoreStart := ASource.NumberRuleSet.UnderscoreStart;
+  FNumberNumberStart := ASource.NumberRuleSet.NumberStart;
+  FNumberCanContainDash := ASource.NumberRuleSet.CanContainDash;
+  //
+  //len := ASource.CommentsDelimitersCount;
+  //SetLength(FCommentsDelimiters, len);
+  for i := 0 to ASource.CommentsDelimitersCount - 1 do begin
+//    FCommentsDelimiters[i].&Type := ASource.CommentsDelimiters[i].&Type;
+//    FCommentsDelimiters[i].StartDelimiter := ASource.CommentsDelimiters[i].StartDelimiter;
+//    FCommentsDelimiters[i].EndDelimiter := ASource.CommentsDelimiters[i].EndDelimiter;
+//    FCommentsDelimiters[i].CanNest := ASource.CommentsDelimiters[i].CanNest;
+//    FCommentsDelimiters[i].CanBeNested := ASource.CommentsDelimiters[i].CanBeNested;
+    AddCommentDelimiter(ASource.CommentsDelimiters[i]);
+  end;
+//        for i := 0 to HighlightSettings.CommentsDelimitersCount - 1 do begin
+//          DelimiterPair := HighlightSettings.CommentsDelimiters[i];
+//          LangProfile.TexerConfig.AddCommentDelimiter(DelimiterPair);
+//        end;
+  FStringDelimiter := ASource.StringDelimiter;
+
+  FKeywords.Assign(ASource.Keywords);
+  FOperators.Assign(ASource.Operators);
+  FPunctuation.Assign(ASource.Punctuation);
+
+  FBooleanLiterals.Assign(ASource.BooleanLiterals);
+  FNilLiterals.Assign(ASource.NilLiterals);
+
+  FDirectiveKeywords.Assign(ASource.DirectiveKeywords);
+  FCompilerVariableKeywords.Assign(ASource.CompilerVariableKeywords);
+  FDirectiveCanContainDash := ASource.DirectiveCanContainDash;
+  FCompilerVariableCanContainDash := ASource.CompilerVariableCanContainDash;
+//        //LangProfile.TexerConfig.AllowStringDelimiterNesting
+//        //LangProfile.TexerConfig.NestedStringDelimiterEscapeing
+
+  FHexPrefix := ASource.HexPrefix;
+  FHexSuffix := ASource.HexSuffix;
+  FBinaryPrefix := ASource.BinaryPrefix;
+  FBinarySuffix := ASource.BinarySuffix;
+  FOctalPrefix := ASource.OctalPrefix;
+  FOctalSuffix := ASource.OctalSuffix;
+  FExtendedSuffix := ASource.ExtendedSuffix;
+
+  FDecimalSeparator := ASource.DecimalSeparator;
+  FAllowUnderscoreNumbers := ASource.AllowUnderscoreNumbers;
+
+  FCaseSensitive := ASource.CaseSensitive;
+end;
+
 function TNEDTexerConfig.GetCommentsDelimitersCount: Integer;
 begin
   Result := Length(FCommentsDelimiters);
@@ -1020,7 +1088,7 @@ begin
   AddCommentDelimiter(ADelimiter.&Type, ADelimiter.StartDelimiter, ADelimiter.EndDelimiter, ADelimiter.CanNest, ADelimiter.CanBeNested);
 end;
 
-procedure TNEDTexerConfig.AddCommentDelimiter(const AType: TNEDLexicalCommentTypeEnum; const AStartDelimiter, AEndDelimiter: String; const ACanNest, ACanBeNested: Boolean);
+procedure TNEDTexerConfig.AddCommentDelimiter(const AType: TNEDLexicalCommentTypeEnum; const AStartDelimiter, AEndDelimiter: TNEDString; const ACanNest, ACanBeNested: Boolean);
 var
   idx: Integer;
 begin
@@ -1078,7 +1146,7 @@ begin
   FLexer.SetText(1, '');
 end;
 
-procedure TNEDTexer.SetText(const ALine: Integer; const AText: UTF8String; const AInState: TNEDLexicalState);
+procedure TNEDTexer.SetText(const ALine: Integer; const AText: TNEDString; const AInState: TNEDLexicalState);
 begin
   FLine := ALine;
   FText := AText;
@@ -1147,22 +1215,22 @@ begin
   Result := FConfig.Punctuation.PosInArrayExactIndexed(AChar) > -1;
 end;
 
-function TNEDTexer.IsKeyword(const AIdentifier: UTF8String): Boolean;
+function TNEDTexer.IsKeyword(const AIdentifier: TNEDString): Boolean;
 begin
   Result := FConfig.Keywords.Contains(AIdentifier);
 end;
 
-function TNEDTexer.IsDirectiveKeyword(const AIdentifier: UTF8String): Boolean;
+function TNEDTexer.IsDirectiveKeyword(const AIdentifier: TNEDString): Boolean;
 begin
   Result := FConfig.DirectiveKeywords.Contains(AIdentifier);
 end;
 
-function TNEDTexer.IsCompilerVariableKeyword(const AIdentifier: UTF8String): Boolean;
+function TNEDTexer.IsCompilerVariableKeyword(const AIdentifier: TNEDString): Boolean;
 begin
   Result := FConfig.CompilerVariableKeywords.Contains(AIdentifier);
 end;
 
-function TNEDTexer.GetText(const AOffset, ALength: Integer): UTF8String;
+function TNEDTexer.GetText(const AOffset, ALength: Integer): TNEDString;
 begin
   if (AOffset < 1) or (ALength <= 0) or (AOffset > Length(FText)) then
     Exit('');
@@ -1209,7 +1277,7 @@ procedure TNEDTexer.TexIdentifier;
 var
   StartPosition: Integer;
   C: UTF8Char;
-  Identifier: UTF8String;
+  Identifier: TNEDString;
   TokenKind: TNEDTextTokenKindEnum;
 begin
   StartPosition := FLexer.Position;
@@ -1363,7 +1431,7 @@ procedure TNEDTexer.TexDirectiveIdentifier;
 var
   C: UTF8Char;
   StartPosition: Integer;
-  Identifier: UTF8String;
+  Identifier: TNEDString;
   TokenKind: TNEDTextTokenKindEnum;
 begin
   StartPosition := FLexer.Position;
@@ -1449,7 +1517,7 @@ procedure TNEDTexer.TexCompilerVariableIdentifier;
 var
   C: UTF8Char;
   StartPosition: Integer;
-  Identifier: UTF8String;
+  Identifier: TNEDString;
   TokenKind: TNEDTextTokenKindEnum;
 begin
   StartPosition := FLexer.Position;

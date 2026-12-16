@@ -14,7 +14,9 @@ interface
 
 uses
   SysUtils,
-  ned_editor_types;
+  ned_common_simple_types,
+  ned_editor_types,
+  ned_editor_highlighter_profiles;
 
 type
   TNEDLexicalModeEnum = (
@@ -54,17 +56,17 @@ type
     StringDelimiter: UTF8Char;
     //
     CommentKind: TNEDLexicalCommentKindEnum;
-    CommentEndDelimiter: UTF8String;
+    CommentEndDelimiter: TNEDString;
     CommentCanNest: Boolean;
     CommentCanBeNested: Boolean;
     CommentDepth: Integer;
     //
-    //CompilerDirective: UTF8String; // stores the compiler directive text: {$IF ....}
-    DirectiveEndDelimiter: UTF8String;
+    //CompilerDirective: TNEDString; // stores the compiler directive text: {$IF ....}
+    DirectiveEndDelimiter: TNEDString;
     DirectiveDepth: Integer;
     //
-    //CompilerVariableDirective: UTF8String; // stores the compiler variable text: %....%
-    CompilerVariableEndDelimiter: UTF8String;
+    //CompilerVariableDirective: TNEDString; // stores the compiler variable text: %....%
+    CompilerVariableEndDelimiter: TNEDString;
     CompilerVariableDepth: Integer;
   end;
 
@@ -84,7 +86,7 @@ type
 
   TNEDLexerConfig = class
   private
-    FLineBreak: UTF8String; // CRLF or LF or CR
+    FLineBreak: TNEDString; // CRLF or LF or CR
     FStringDelimiter: UTF8Char; // " or '
     FAllowStringDelimiterNesting: Boolean;
     FNestedStringDelimiterEscapeing: Boolean;
@@ -99,16 +101,17 @@ type
     FAllowMultilineComments: Boolean;
   public
     constructor Create;
-    procedure Assign(const ASource: TNEDLexerConfig);
+    procedure Assign(const ASource: TNEDLexerConfig); overload;
+    procedure Assign(const ASource: TNEDEditorHighlightSettings); overload;
     //
     procedure Clear;
     procedure Reset;
     procedure ClearCommentDelimiters;
-    procedure AddCommentDelimiter(const ADelimiter: TNEDLexicalDelimiterPair); overload;
-    procedure AddCommentDelimiter(const AType: TNEDLexicalCommentTypeEnum; AStartDelimiter, AEndDelimiter: String; const ACanNest, ACanBeNested: Boolean); overload;
+    procedure AddCommentDelimiter(ADelimiter: TNEDLexicalDelimiterPair); overload;
+    procedure AddCommentDelimiter(const AType: TNEDLexicalCommentTypeEnum; const AStartDelimiter, AEndDelimiter: TNEDString; const ACanNest, ACanBeNested: Boolean); overload;
     //
     // properties
-    property LineBreak: UTF8String read FLineBreak write FLineBreak;
+    property LineBreak: TNEDString read FLineBreak write FLineBreak;
     property StringDelimiter: UTF8Char read FStringDelimiter write FStringDelimiter;
     property AllowStringDelimiterNesting: Boolean read FAllowStringDelimiterNesting write FAllowStringDelimiterNesting;
     property NestedStringDelimiterEscapeing: Boolean read FNestedStringDelimiterEscapeing write FNestedStringDelimiterEscapeing;
@@ -127,7 +130,7 @@ type
   TNEDLexer = class
   private
     FConfig: TNEDLexerConfig;
-    FText: UTF8String;
+    FText: TNEDString;
     FTextLength: Integer; // its per line, don't know if anybody has 2GB long code lines, maybe
     FPosition: Integer;
     //
@@ -143,7 +146,7 @@ type
     function GetEndOfText: Boolean;
     function GetCurrentChar: UTF8Char;
     procedure AdvanceChar(const AOffset: Integer);
-    function CheckBufferForCharacters(const ACharacters: UTF8String): Boolean;
+    function CheckBufferForCharacters(const ACharacters: TNEDString): Boolean;
 
     procedure StartLexeme;
 
@@ -151,9 +154,9 @@ type
 
     procedure EnterNormalMode;
     procedure EnterStringMode(const ADelimiter: UTF8Char);
-    procedure EnterCommentMode(AKind: TNEDLexicalCommentKindEnum; const AEndDelimiter: UTF8String; const ACanNest, ACanBeNested: Boolean);
-    procedure EnterDirectiveMode(const ADelimiter: UTF8String);
-    procedure EnterCompilerVariableMode(const ADelimiter: UTF8String);
+    procedure EnterCommentMode(AKind: TNEDLexicalCommentKindEnum; const AEndDelimiter: TNEDString; const ACanNest, ACanBeNested: Boolean);
+    procedure EnterDirectiveMode(const ADelimiter: TNEDString);
+    procedure EnterCompilerVariableMode(const ADelimiter: TNEDString);
 
     procedure ProcessNormalCharacter;
     procedure ProcessStringCharacter;
@@ -169,11 +172,11 @@ type
     function IsInComment: Boolean;
     function IsLineCommentStart(out CommentInfo: TNEDLexicalDelimiterPair; out AdvanceOffset: Integer): Boolean;
     function IsMultiLineCommentStart(out CommentInfo: TNEDLexicalDelimiterPair; out AdvanceOffset: Integer): Boolean;
-    function IsMultiLineCommentEnd(const AEndDelimiter: UTF8String; out AdvanceOffset: Integer): Boolean;
+    function IsMultiLineCommentEnd(const AEndDelimiter: TNEDString; out AdvanceOffset: Integer): Boolean;
     function IsNestedComment(out AdvanceOffset: Integer): Boolean;
     function IsDirectiveStart(out DirectiveInfo: TNEDLexicalDelimiterPair; out AdvanceOffset: Integer): Boolean; overload;
     function IsCompilerVariableStart(out DirectiveInfo: TNEDLexicalDelimiterPair; out AdvanceOffset: Integer): Boolean; overload;
-    function IsDirectiveEnd(const AEndDelimiter: UTF8String; out AdvanceOffset: Integer): Boolean; overload;
+    function IsDirectiveEnd(const AEndDelimiter: TNEDString; out AdvanceOffset: Integer): Boolean; overload;
 
     function GetCurrentLocation: TNEDSourceLocation;
   public
@@ -183,7 +186,7 @@ type
     procedure Clear;
     procedure Reset;
 
-    procedure SetText(const ALine: Integer; const AText: UTF8String);
+    procedure SetText(const ALine: Integer; const AText: TNEDString);
     procedure SetState(const AState: TNEDLexicalState);
 
     function NextChar(out AChar: UTF8Char): Boolean;
@@ -207,7 +210,7 @@ type
 
     //
     // lexer state properties
-    property Text: UTF8String read FText;
+    property Text: TNEDString read FText;
     property Position: Integer read FPosition;
     property Line: Integer read FLine;
     property Column: Integer read FColumn;
@@ -243,6 +246,35 @@ begin
   SetLength(FCommentsDelimiters, 0);
   for i := 0 to High(ASource.FCommentsDelimiters) do
     AddCommentDelimiter(ASource.FCommentsDelimiters[i]);
+
+  FDirectiveDelimiter := ASource.DirectiveDelimiter;
+  FDirectiveCanContainDash := ASource.DirectiveCanContainDash;
+
+  FCompilerVariableDelimiter := ASource.CompilerVariableDelimiter;
+  FCompilerVariableCanContainDash := ASource.CompilerVariableCanContainDash;
+
+  FAllowNestedComments := ASource.AllowNestedComments;
+  FAllowMultilineStrings := ASource.AllowMultilineStrings;
+  FAllowMultilineComments := ASource.AllowMultilineComments;
+end;
+
+procedure TNEDLexerConfig.Assign(const ASource: TNEDEditorHighlightSettings);
+var
+  i: Integer;
+begin
+  if ASource = Nil then
+    Exit;
+
+  Clear;
+
+  FLineBreak := ASource.LineBreak;
+  FStringDelimiter := ASource.StringDelimiter;
+  FAllowStringDelimiterNesting := ASource.AllowStringDelimiterNesting;
+  FNestedStringDelimiterEscapeing := ASource.NestedStringDelimiterEscapeing;
+
+  //SetLength(FCommentsDelimiters, 0);
+  for i := 0 to ASource.CommentsDelimitersCount - 1 do
+    AddCommentDelimiter(ASource.CommentsDelimiters[i]);
 
   FDirectiveDelimiter := ASource.DirectiveDelimiter;
   FDirectiveCanContainDash := ASource.DirectiveCanContainDash;
@@ -342,12 +374,12 @@ begin
   SetLength(FCommentsDelimiters, 0);
 end;
 
-procedure TNEDLexerConfig.AddCommentDelimiter(const ADelimiter: TNEDLexicalDelimiterPair);
+procedure TNEDLexerConfig.AddCommentDelimiter(ADelimiter: TNEDLexicalDelimiterPair);
 begin
   AddCommentDelimiter(ADelimiter.&Type, ADelimiter.StartDelimiter, ADelimiter.EndDelimiter, ADelimiter.CanNest, ADelimiter.CanBeNested);
 end;
 
-procedure TNEDLexerConfig.AddCommentDelimiter(const AType: TNEDLexicalCommentTypeEnum; AStartDelimiter, AEndDelimiter: String; const ACanNest, ACanBeNested: Boolean);
+procedure TNEDLexerConfig.AddCommentDelimiter(const AType: TNEDLexicalCommentTypeEnum; const AStartDelimiter, AEndDelimiter: TNEDString; const ACanNest, ACanBeNested: Boolean);
 var
   idx: Integer;
 begin
@@ -431,7 +463,7 @@ begin
 //  end;
 end;
 
-function TNEDLexer.CheckBufferForCharacters(const ACharacters: UTF8String): Boolean;
+function TNEDLexer.CheckBufferForCharacters(const ACharacters: TNEDString): Boolean;
 var
   CharactersLen: Integer;
   i: Integer;
@@ -481,7 +513,7 @@ begin
   FState.StringDelimiter := ADelimiter;
 end;
 
-procedure TNEDLexer.EnterCommentMode(AKind: TNEDLexicalCommentKindEnum; const AEndDelimiter: UTF8String; const ACanNest, ACanBeNested: Boolean);
+procedure TNEDLexer.EnterCommentMode(AKind: TNEDLexicalCommentKindEnum; const AEndDelimiter: TNEDString; const ACanNest, ACanBeNested: Boolean);
 begin
   EnterMode(lmComment);
 
@@ -492,7 +524,7 @@ begin
   FState.CommentDepth := 1;
 end;
 
-procedure TNEDLexer.EnterDirectiveMode(const ADelimiter: UTF8String);
+procedure TNEDLexer.EnterDirectiveMode(const ADelimiter: TNEDString);
 begin
   EnterMode(lmDirective);
 
@@ -501,7 +533,7 @@ begin
   FState.DirectiveDepth := 1;
 end;
 
-procedure TNEDLexer.EnterCompilerVariableMode(const ADelimiter: UTF8String);
+procedure TNEDLexer.EnterCompilerVariableMode(const ADelimiter: TNEDString);
 begin
   EnterMode(lmCompilerVariable);
 
@@ -748,7 +780,7 @@ begin
   end;
 end;
 
-function TNEDLexer.IsMultiLineCommentEnd(const AEndDelimiter: UTF8String; out AdvanceOffset: Integer): Boolean;
+function TNEDLexer.IsMultiLineCommentEnd(const AEndDelimiter: TNEDString; out AdvanceOffset: Integer): Boolean;
 begin
   Result := False;
   AdvanceOffset := 0;
@@ -810,7 +842,7 @@ begin
   end;
 end;
 
-function TNEDLexer.IsDirectiveEnd(const AEndDelimiter: UTF8String; out AdvanceOffset: Integer): Boolean;
+function TNEDLexer.IsDirectiveEnd(const AEndDelimiter: TNEDString; out AdvanceOffset: Integer): Boolean;
 begin
   Result := False;
   AdvanceOffset := 0;
@@ -865,7 +897,7 @@ begin
   FTokenStartColumn := 1;
 end;
 
-procedure TNEDLexer.SetText(const ALine: Integer; const AText: UTF8String);
+procedure TNEDLexer.SetText(const ALine: Integer; const AText: TNEDString);
 begin
   FText := AText;
   FTextLength := Length(FText);

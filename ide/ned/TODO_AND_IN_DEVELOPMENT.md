@@ -22,7 +22,7 @@ NitroEDitor: https://github.com/gmnevton/NitroPascal/tree/main/ide/ned
     
     - [ ] Embed simple HTML browser (check: https://github.com/Matek0611/PospoliteView looks abandoned; check other options, if any ???)
   
-  - [ ] Handle code highlighting
+  - [ ] Handle code highlighting (in progress)
   
   - [ ] Fully integrate with application
     

@@ -93,8 +93,8 @@ type
     procedure FillRecentsList;
     procedure RefreshFavorites;
     procedure RefreshRecents;
-    function  ButtonDetailText(const Project: TNEDProject): String;
-    function  ButtonTitleText(const Project: TNEDProject): String;
+    function  ButtonDetailText(const Project: TNEDProject): TNEDString;
+    function  ButtonTitleText(const Project: TNEDProject): TNEDString;
     procedure DetailDrawText(Sender: TUItemButton; const ACanvas: TCanvas; ARect: TRect; AText: String);
     procedure TitleDrawText(Sender: TUItemButton; const ACanvas: TCanvas; ARect: TRect; AText: String);
     //
@@ -102,11 +102,11 @@ type
     procedure RecentClicked(Sender: TObject);
   public
     procedure SyncProperties(const AProfile: TNEDProfile);
-    function  FindProjectGroup(const AProjectPath: String): TNEDProject; overload;
+    function  FindProjectGroup(const AProjectPath: TNEDString): TNEDProject; overload;
     function  FindProjectGroup(const AProjectID: TNEDUniqueID): TNEDProject; overload;
-    function  FindProject(const AProjectPath: String): TNEDProject; overload;
+    function  FindProject(const AProjectPath: TNEDString): TNEDProject; overload;
     function  FindProject(const AProjectID: TNEDUniqueID): TNEDProject; overload;
-    function  FindProjectFile(const AFilePath: String): TNEDProject;
+    function  FindProjectFile(const AFilePath: TNEDString): TNEDProject;
     procedure RefreshProjects;
     //
     property Profile: TNEDProfile read FProfile;
@@ -169,7 +169,7 @@ begin
   FillRecentsList;
 end;
 
-function TNEDHomeForm.FindProjectGroup(const AProjectPath: String): TNEDProject;
+function TNEDHomeForm.FindProjectGroup(const AProjectPath: TNEDString): TNEDProject;
 begin
   Result := FProfile.Session.FindFavorite(ptProjectGroup, AProjectPath);
   if Result = Nil then
@@ -181,7 +181,7 @@ begin
   Result := Nil;
 end;
 
-function TNEDHomeForm.FindProject(const AProjectPath: String): TNEDProject;
+function TNEDHomeForm.FindProject(const AProjectPath: TNEDString): TNEDProject;
 begin
   Result := FProfile.Session.FindFavorite(ptProject, AProjectPath);
   if Result = Nil then
@@ -193,7 +193,7 @@ begin
   Result := Nil;
 end;
 
-function TNEDHomeForm.FindProjectFile(const AFilePath: String): TNEDProject;
+function TNEDHomeForm.FindProjectFile(const AFilePath: TNEDString): TNEDProject;
 begin
   if FProfile = Nil then
     Exit(Nil);
@@ -346,13 +346,13 @@ begin
   end;
 end;
 
-function TNEDHomeForm.ButtonDetailText(const Project: TNEDProject): String;
+function TNEDHomeForm.ButtonDetailText(const Project: TNEDProject): TNEDString;
 begin
   Result := Format('Created: %s'#13#10'Modified: %s'#13#10'LastOpened: %s'#13#10'Opened: %d  Used: %dm',
       [DateTimeToStr(Project.CreateDate), DateTimeToStr(Project.ModifyDate), DateTimeToStr(Project.LastOpenedDate), Project.TimesOpened, Project.TimeUsedMinutes]);
 end;
 
-function TNEDHomeForm.ButtonTitleText(const Project: TNEDProject): String;
+function TNEDHomeForm.ButtonTitleText(const Project: TNEDProject): TNEDString;
 begin
   Result := Project.FileName + ' - ' + Project.Name + #13#10 + Project.FilePath;
 end;
@@ -366,7 +366,7 @@ end;
 procedure TNEDHomeForm.TitleDrawText(Sender: TUItemButton; const ACanvas: TCanvas; ARect: TRect; AText: String);
 var
   L1Height, L2Height, Delta, i: Integer;
-  L1Text, L2Text, L3Text: String;
+  L1Text, L2Text, L3Text: TNEDString;
   L1Rect, L2Rect, L3Rect: TRect;
   Project: TNEDProject;
 begin

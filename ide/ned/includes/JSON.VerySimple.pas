@@ -30,7 +30,7 @@ const
   TJSONSpaces = #$20 + #$0D + #$0A + #9;
 
 type
-  TJSONString = type String;
+  TJSONString = UTF8String;
   TJSONVerySimple = class;
   TJSONNode = class;
 //  TJSONNodeType = (jtObject, jtArray, jtString, jtNumber, jtTrue, jtFalse, jtNull);
@@ -1447,7 +1447,7 @@ begin
                 try
                   if not TryStrToInt('$' + sTemp, iRes) then
                     raise EJSONParseException.Create(Format('Invalid unicode \u%s', [sTemp]));
-                  Result[sIndex]:=WideChar(iRes);
+                  Result[sIndex]:=UTF8Char(iRes);
                 except
                   Dec(sLen, 1);
                   raise;
@@ -1467,7 +1467,7 @@ end;
 function TJSONVerySimple.ExtractText(var Line: TJSONString; const StopChars: TJSONString; Options: TJSONExtractTextOptions): TJSONString;
 var
   CharPos, FoundPos: Integer;
-  TestChar: Char;
+  TestChar: UTF8Char;
 begin
   FoundPos := 0;
   for TestChar in StopChars do begin
@@ -2894,7 +2894,7 @@ function TJSONStreamReader.ReadText(const StopChars: TJSONString; Options: TJSON
 var
   NewLineIndex: Integer;
   PostNewLineIndex: Integer;
-  StopChar: Char;
+  StopChar: UTF8Char;
   Found, StopCharFound, NewLineFound: Boolean;
   TempIndex: Integer;
   StopCharLength: Integer;
@@ -2938,7 +2938,7 @@ begin
         end;
 
         for StopChar in StopChars do
-          if Self.FBufferedData[TempIndex] <> StopChar then begin
+          if UTF8Char(Self.FBufferedData[TempIndex]) <> StopChar then begin
             Found := False;
             Break;
           end
@@ -2973,7 +2973,7 @@ begin
     else begin
       Found := False;
       for StopChar in StopChars do
-        if Self.FBufferedData[NewLineIndex] = StopChar then begin
+        if UTF8Char(Self.FBufferedData[NewLineIndex]) = StopChar then begin
           if jetDeleteToStopChar in Options then
             PostNewLineIndex := NewLineIndex;
           if jetDeleteWithStopChar in Options then

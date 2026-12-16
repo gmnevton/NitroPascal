@@ -17,6 +17,9 @@ uses
   Graphics;
 
 type
+  TNEDString = UTF8String;
+  TNEDChar = UTF8Char;
+
   TNEDUniqueID = type String;
 
 function NewGUID: TNEDUniqueID;

@@ -152,6 +152,8 @@
         <DCCReference Include="source\editor\ned_editor_parser.pas">
             <Form>$R *.res</Form>
         </DCCReference>
+        <DCCReference Include="source\editor\ned_editor_highlighter.pas"/>
+        <DCCReference Include="source\editor\ned_editor_highlighter_profiles.pas"/>
         <BuildConfiguration Include="Release">
             <Key>Cfg_2</Key>
             <CfgParent>Base</CfgParent>

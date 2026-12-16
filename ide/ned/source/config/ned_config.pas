@@ -19,7 +19,8 @@ uses
   Types,
   MultiMon, // HMONITOR type
   JSON.VerySimple,
-  ned_profiles;
+  ned_profiles,
+  ned_common_simple_types;
 
 type
   TNEDConfig = class
@@ -29,21 +30,21 @@ type
     FSize: TSize;
     FMaximize: Boolean;
     FShowHomePage: Boolean;
-    FColorSchema: String;
+    FColorSchema: TNEDString;
     FScreenSnap: Boolean;
     FScreenSnapBuffer: Word;
     //
     FShowProfileSelection: Boolean;
     FProfilesCount: Integer;
     FProfiles: TNEDProfiles;
-    FLastProfile: String;
+    FLastProfile: TNEDString;
     FUseLastProfile: Boolean;
     FLoadProfileSession: Boolean;
   private
     FStorage: TJSONVerySimple;
     FLoaded: Boolean;
     FError: Boolean;
-    FErrorMsg: String;
+    FErrorMsg: TNEDString;
     FLocked: Integer;
   private
     procedure Init;
@@ -65,21 +66,21 @@ type
     //
     property Loaded: Boolean read FLoaded;
     property Error: Boolean read FError;
-    property ErrorMsg: String read FErrorMsg;
+    property ErrorMsg: TNEDString read FErrorMsg;
     //
     property Monitor: HMONITOR read FMonitor write FMonitor;
     property Position: TPoint read FPosition write FPosition;
     property Size: TSize read FSize write FSize;
     property Maximize: Boolean read FMaximize write FMaximize;
     property ShowHomePage: Boolean read FShowHomePage write FShowHomePage;
-    property ColorSchema: String read FColorSchema write FColorSchema;
+    property ColorSchema: TNEDString read FColorSchema write FColorSchema;
     property ScreenSnap: Boolean read FScreenSnap write FScreenSnap;
     property ScreenSnapBuffer: Word read FScreenSnapBuffer write FScreenSnapBuffer;
     //
     property ShowProfileSelection: Boolean read FShowProfileSelection write FShowProfileSelection;
     property ProfilesCount: Integer read FProfilesCount write FProfilesCount;
     property Profiles: TNEDProfiles read FProfiles;
-    property LastProfile: String read FLastProfile write FLastProfile;
+    property LastProfile: TNEDString read FLastProfile write FLastProfile;
     property UseLastProfile: Boolean read FUseLastProfile write FUseLastProfile;
     property LoadProfileSession: Boolean read FLoadProfileSession write FLoadProfileSession;
   end;
@@ -287,9 +288,9 @@ procedure TNEDConfig.JsonToProfiles(const ARootNode: TJSONNode);
 var
   SubRoot: TJSONNode;
   Profile: TNEDProfile;
-  pID: String;
-  pName: String;
-  pOriginateFrom: String;
+  pID: TNEDString;
+  pName: TNEDString;
+  pOriginateFrom: TNEDString;
   pOpenedProjects: Integer;
   pOpenedFiles: Integer;
 begin

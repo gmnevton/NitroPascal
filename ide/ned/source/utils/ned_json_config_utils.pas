@@ -24,7 +24,7 @@ type
     function NodeAsBoolean(const ARoot: TJSONNode; const ANodeName: String; const ADefault: Boolean): Boolean;
     function NodeAsInteger(const ARoot: TJSONNode; const ANodeName: String; const ADefault: Integer): Integer;
     function NodeAsDateTime(const ARoot: TJSONNode; const ANodeName: String; const ADefault: TDateTime): TDateTime;
-    function NodeAsString(const ARoot: TJSONNode; const ANodeName: String; const ADefault: String): String;
+    function NodeAsString(const ARoot: TJSONNode; const ANodeName: String; const ADefault: String): TJSONString;
     function NodeAsChar(const ARoot: TJSONNode; const ANodeName: String; const ADefault: Char): Char;
   end;
 
@@ -85,7 +85,7 @@ begin
       Result := ADefault;
 end;
 
-function TJSONVerySimpleHelper.NodeAsString(const ARoot: TJSONNode; const ANodeName: String; const ADefault: String): String;
+function TJSONVerySimpleHelper.NodeAsString(const ARoot: TJSONNode; const ANodeName: String; const ADefault: String): TJSONString;
 var
   Node: TJSONNode;
 begin

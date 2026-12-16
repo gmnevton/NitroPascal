@@ -37,7 +37,9 @@ uses
   ned_dialog_message in 'source\dialogs\ned_dialog_message.pas' {NEDDialogMessage},
   ned_editor_lexer in 'source\editor\ned_editor_lexer.pas',
   ned_editor_texer in 'source\editor\ned_editor_texer.pas',
-  ned_editor_parser in 'source\editor\ned_editor_parser.pas';
+  ned_editor_parser in 'source\editor\ned_editor_parser.pas' {$R *.res},
+  ned_editor_highlighter in 'source\editor\ned_editor_highlighter.pas',
+  ned_editor_highlighter_profiles in 'source\editor\ned_editor_highlighter_profiles.pas';
 
 {$R *.res}
 

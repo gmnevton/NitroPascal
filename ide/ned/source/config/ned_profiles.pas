@@ -24,8 +24,8 @@ type
   TNEDProfile = class
   private
     FID: TNEDUniqueID;
-    FName: String;
-    FCopiedFrom: String; // not sure if this is needed
+    FName: TNEDString;
+    FCopiedFrom: TNEDString; // not sure if this is needed
     FIndex: Integer;
     //
     FOpenedProjects: Integer;
@@ -35,26 +35,26 @@ type
     FSessionLoaded: Boolean;
     //
     FError: Boolean;
-    FErrorMsg: String;
+    FErrorMsg: TNEDString;
   public
-    constructor Create(const AName: String; const ACreateNewUID: Boolean);
+    constructor Create(const AName: TNEDString; const ACreateNewUID: Boolean);
     destructor Destroy; override;
     //
-    function CopyFrom(const AName: String): Boolean;
+    function CopyFrom(const AName: TNEDString): Boolean;
     function Remove: Boolean;
     //
     function LoadSessionContext: Boolean;
     function UnloadSessionContext: Boolean;
     //
     property ID: TNEDUniqueID read FID;
-    property Name: String read FName;
-    property OriginateFrom: String read FCopiedFrom write FCopiedFrom;
+    property Name: TNEDString read FName;
+    property OriginateFrom: TNEDString read FCopiedFrom write FCopiedFrom;
     property Index: Integer read FIndex;
     property OpenedProjects: Integer read FOpenedProjects write FOpenedProjects;
     property OpenedFiles: Integer read FOpenedFiles write FOpenedFiles;
     //
     property Error: Boolean read FError;
-    property ErrorMsg: String read FErrorMsg;
+    property ErrorMsg: TNEDString read FErrorMsg;
     //
     property Session: TNEDSessionContext read FSession;
   end;
@@ -71,8 +71,8 @@ type
     //
     procedure Clear;
     function Count: Integer;
-    function Add(const AID: TNEDUniqueID; const AName: String): TNEDProfile;
-    function AddNew(const AName: String; const ASetAsDefault: Boolean): TNEDProfile;
+    function Add(const AID: TNEDUniqueID; const AName: TNEDString): TNEDProfile;
+    function AddNew(const AName: TNEDString; const ASetAsDefault: Boolean): TNEDProfile;
     function Remove(const AIndex: Integer): Boolean;
     function Move(const AFromIndex, AToIndex: Integer): Boolean;
     //
@@ -87,7 +87,7 @@ uses
 
 { TNEDProfile }
 
-constructor TNEDProfile.Create(const AName: String; const ACreateNewUID: Boolean);
+constructor TNEDProfile.Create(const AName: TNEDString; const ACreateNewUID: Boolean);
 begin
   FID := '';
   if ACreateNewUID then begin
@@ -116,7 +116,7 @@ begin
   inherited;
 end;
 
-function TNEDProfile.CopyFrom(const AName: String): Boolean;
+function TNEDProfile.CopyFrom(const AName: TNEDString): Boolean;
 begin
   Result := False;
 end;
@@ -128,7 +128,7 @@ end;
 
 function TNEDProfile.LoadSessionContext: Boolean;
 var
-  FProfilesPath: String;
+  FProfilesPath: TNEDString;
 begin
   try
     UnloadSessionContext;
@@ -202,7 +202,7 @@ begin
   Result := FList.Count;
 end;
 
-function TNEDProfiles.Add(const AID: TNEDUniqueID; const AName: String): TNEDProfile;
+function TNEDProfiles.Add(const AID: TNEDUniqueID; const AName: TNEDString): TNEDProfile;
 begin
   try
     Result := TNEDProfile.Create(AName, False);
@@ -215,7 +215,7 @@ begin
   end;
 end;
 
-function TNEDProfiles.AddNew(const AName: String; const ASetAsDefault: Boolean): TNEDProfile;
+function TNEDProfiles.AddNew(const AName: TNEDString; const ASetAsDefault: Boolean): TNEDProfile;
 begin
   try
     Result := TNEDProfile.Create(AName, True);

@@ -45,6 +45,7 @@ uses
   VirtualTrees,
   SplitEx,
   uFolders,
+  ned_common_simple_types,
   ned_dialog_base,
   ned_editor_view,
   ned_profiles,
@@ -156,9 +157,6 @@ type
     txtFileEditMode: TUText;
     USeparator6: TUSeparator;
     txtFileEditPosition: TUText;
-    barStatus: TUProgressBar;
-    sepStatus: TUSeparator;
-    txtStatus: TUText;
     barWorkspace: TUTitleBar;
     vstWorkspace: TVirtualStringTree;
     boxSearch: TUScrollBox;
@@ -175,6 +173,10 @@ type
     txtProfile: TUText;
     USeparator8: TUSeparator;
     mnuWorkSpace: TUPopupMenu;
+    pnlProgress: TUPanel;
+    barStatus: TUProgressBar;
+    txtStatus: TUText;
+    sepStatus: TUSeparator;
     //
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
@@ -225,7 +227,7 @@ type
     FModalForm: TForm;
     FProfile: TNEDProfile;
     FWorkspaceManager: TNEDWorkspaceManager;
-    FLastOpenedPath: String;
+    FLastOpenedPath: TNEDString;
     FActiveToolbox: TNEDToolboxTypeEnum;
     FActiveEditorZoomUpdate: Boolean;
     //
@@ -254,8 +256,10 @@ type
   public
     function  CreateModalDialogForm(const AFormClass: TNEDDialogBaseClass): TNEDDialogBase;
     function  DestroyModalDialogForm(var ADialogForm: TNEDDialogBase): Boolean;
-    procedure CreateWorkSpaceAndOpenFile(const FileName: String; const SplitType: TNEDSplitViewTypeEnum); overload;
+    procedure CreateWorkSpaceAndOpenFile(const FileName: TNEDString; const SplitType: TNEDSplitViewTypeEnum); overload;
     procedure CreateWorkSpaceAndOpenFile(const Project: TNEDProject; const SplitType: TNEDSplitViewTypeEnum); overload;
+    procedure WorkSpaceOpenFile(const FileName: TNEDString; const SplitType: TNEDSplitViewTypeEnum); overload;
+    procedure WorkSpaceOpenFile(const Project: TNEDProject; const SplitType: TNEDSplitViewTypeEnum); overload;
     procedure SelectWorkspaceProjectEntry(const EditorInfo: TNEDEditorInfo); // (const Editor: TNEDEditorView);
     //
     property WorkspaceManager: TNEDWorkspaceManager read FWorkspaceManager;
@@ -537,9 +541,10 @@ var
   value: Integer;
 begin
   if Msg.WParam = 0 then begin
-    sepStatus.Visible := False;
-    txtStatus.Visible := False;
-    barStatus.Visible := False;
+//    sepStatus.Visible := False;
+//    txtStatus.Visible := False;
+//    barStatus.Visible := False;
+    pnlProgress.Visible := False;
     txtStatus.Caption := '---';
     barStatus.Value := 0;
   end
@@ -547,9 +552,10 @@ begin
     try
       EditorInfoProgress := PNEDEditorInfoProgress(Msg.LParam);
       //
-      sepStatus.Visible := True;
-      txtStatus.Visible := True;
-      barStatus.Visible := True;
+//      sepStatus.Visible := True;
+//      txtStatus.Visible := True;
+//      barStatus.Visible := True;
+      pnlProgress.Visible := True;
       //
       value := CalculateProgress(EditorInfoProgress^);
       if Length(EditorInfoProgress.StatusText) = 0 then
@@ -777,20 +783,21 @@ end;
 
 procedure TNEDMainForm.WorkspaceViewItemSelection(Sender: TObject; Item: TEntryItem; IsSubDirectory: Boolean);
 var
-  FileToOpen: String;
+  FileToOpen: TNEDString;
 begin
   if IsSubDirectory then begin
     // for future use
   end
   else begin
+    // here we have relative paths for files in project and absolute path of a project, we need to construct absolute path of a file to open
     if TObject(Item.Data) is TNEDProject then
       FileToOpen := TNEDProject(Item.Data).FullFilePath
     else if TObject(Item.Data) is TNEDProjectFile then
-      FileToOpen := TNEDProjectFile(Item.Data).FullFilePath
+      FileToOpen := TNEDProjectFile(Item.Data).AbsoluteFilePath
     else
       FileToOpen := '';
-    if Length(FileToOpen) > 0 then
-      CreateWorkSpaceAndOpenFile(FileToOpen, stSplitNone);
+    if Length(FileToOpen) > 0 then // workspace is already created, just open file
+      WorkSpaceOpenFile(FileToOpen, stSplitNone);
   end;
 end;
 
@@ -832,7 +839,7 @@ begin
   Result := True;
 end;
 
-procedure TNEDMainForm.CreateWorkSpaceAndOpenFile(const FileName: String; const SplitType: TNEDSplitViewTypeEnum);
+procedure TNEDMainForm.CreateWorkSpaceAndOpenFile(const FileName: TNEDString; const SplitType: TNEDSplitViewTypeEnum);
 begin
   FWorkspaceManager.CreateWorkspace(boxWorkSpace, pnlWorkSpace);
   FWorkspaceManager.NEDEntries.PopupMenu := mnuWorkSpace;
@@ -843,10 +850,23 @@ end;
 
 procedure TNEDMainForm.CreateWorkSpaceAndOpenFile(const Project: TNEDProject; const SplitType: TNEDSplitViewTypeEnum);
 var
-  FileName: String;
+  FileName: TNEDString;
 begin
   FileName := Project.FullFilePath;
   CreateWorkSpaceAndOpenFile(FileName, SplitType);
+end;
+
+procedure TNEDMainForm.WorkSpaceOpenFile(const FileName: TNEDString; const SplitType: TNEDSplitViewTypeEnum);
+begin
+  FWorkspaceManager.Open(FileName, SplitType);
+end;
+
+procedure TNEDMainForm.WorkSpaceOpenFile(const Project: TNEDProject; const SplitType: TNEDSplitViewTypeEnum);
+var
+  FileName: TNEDString;
+begin
+  FileName := Project.FullFilePath;
+  WorkSpaceOpenFile(FileName, SplitType);
 end;
 
 procedure TNEDMainForm.SelectWorkspaceProjectEntry(const EditorInfo: TNEDEditorInfo);
@@ -921,7 +941,7 @@ var
   open: TNEDDialogOpen;
   SplitType: TNEDSplitViewTypeEnum;
   ok: Boolean;
-  FileName: String;
+  FileName: TNEDString;
 begin
   if FModalForm <> Nil then
     Exit;
