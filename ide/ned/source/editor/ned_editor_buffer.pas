@@ -1831,10 +1831,10 @@ begin
   FLines.InsertObject(LineIndex, LineText, Line);
   Line.UpdateLength;
 
-  RebuildLineNumbers;
-  RebuildCaches;
+//  RebuildLineNumbers;
+//  RebuildCaches;
 
-  NotifyLineInserted(LineIndex, MoveCursorToLine);
+//  NotifyLineInserted(LineIndex, MoveCursorToLine);
 end;
 
 procedure TNEDCustomDocument.DeleteLine(const Operation: TNEDEditOperationKindEnum; LineIndex: Integer);
@@ -2160,6 +2160,9 @@ var
 //  Kind: TNEDDocumentChangeKindEnum;
   AffectedStartLine: Integer;
   AffectedEndLine: Integer;
+  //
+  change_kind: TNEDDocumentChangeKindEnum;
+  change_operation: TNEDEditOperationKindEnum;
 begin
   RemainingLineText := '';
   if Text = '' then
@@ -2210,6 +2213,8 @@ begin
       InsertLine(Line, Line + 1, '', NewLine);
       //AffectedStartLine := StartLine;
       AffectedEndLine := Line + 1;
+      change_kind := dcLineInsert;
+      change_operation := opInsert;
     end
     else begin
       // copy all remaining text from current line
@@ -2246,6 +2251,8 @@ begin
       RemainingLineText := '';
       //AffectedStartLine := StartLine;
       AffectedEndLine := Line + 1;
+      change_kind := dcLineInsert;
+      change_operation := opInsert;
     end;
     TextLength := 0;
 
@@ -2253,7 +2260,8 @@ begin
     RebuildCaches;
     RebuildLinesContext(AffectedStartLine, AffectedEndLine);
 
-    NotifyObservers(TNEDTextRange.LineColumn(AffectedStartLine, Column, AffectedEndLine, 0), dcInsert, opInsert, 0, TextLength);
+    //NotifyObservers(TNEDTextRange.LineColumn(AffectedStartLine, Column, AffectedEndLine, 0), change_kind, change_operation, 0, TextLength);
+    NotifyLineInserted(AffectedEndLine, AffectedEndLine);
 
     Exit;
   end;

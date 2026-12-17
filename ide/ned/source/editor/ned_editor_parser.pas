@@ -431,7 +431,12 @@ implementation
 { TNEDStructuralStack }
 
 procedure TNEDStructuralStack.Clear;
+var
+  i: Integer;
 begin
+  for i := 0 to High(FFrames) do begin
+    FFrames[i].Name := '';
+  end;
   SetLength(FFrames, 0);
 end;
 
@@ -526,7 +531,13 @@ end;
 procedure TNEDLineAnalysis.Clear;
 begin
   Tokens.Clear;
-  FillChar(Context, SizeOf(TNEDLineContext), 0);
+  Context.InState.Lexical.StringDelimiter := #0;
+  Context.InState.Lexical.CommentEndDelimiter := '';
+  Context.InState.Lexical.DirectiveEndDelimiter := '';
+  Context.InState.Lexical.CompilerVariableEndDelimiter := '';
+  Context.InState.Structural.Stack.Clear;
+  Context.InState.Structural.PendingName := '';
+  //FillChar(Context, SizeOf(TNEDLineContext), 0);
   SetLength(Elements, 0);
   SetLength(Declarations, 0);
   SetLength(References, 0);

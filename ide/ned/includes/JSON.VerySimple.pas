@@ -2998,7 +2998,7 @@ begin
     raise EJSONParseException.CreateFmt(sExpectedButFound, [StopChars, 'not', Self.FBufferedData.ToString]);
 
   if NewLineIndex > 0 then
-    Result := Self.FBufferedData.ToString(0, NewLineIndex);
+    Result := TJSONString(Self.FBufferedData.ToString(0, NewLineIndex));
   Self.FBufferedData.Remove(0, PostNewLineIndex);
 end;
 

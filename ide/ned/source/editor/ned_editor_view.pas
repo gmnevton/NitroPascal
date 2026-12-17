@@ -3304,7 +3304,7 @@ var
   prev_line_properties, properties: TNEDLineProperties;
   i: Integer;
 begin
-//  if Change.Kind = dcLineInsert then begin
+  if Change.Kind <> dcReload then begin
 //    if Change.Position.Line > 0 then
 //      prev_line_properties := FEditorControl.Document.LineProperties[Change.Position.Line - 1]
 //    else
@@ -3313,7 +3313,24 @@ begin
 //    if properties.Analysis.Context.InState.StateID <> prev_line_properties.Analysis.Context.OutState.StateID then begin
 //      //properties.Analysis.Context.InState.Lexical.
 //    end;
-//  end;
+//
+    //TNEDCustomDocumentAccess(FEditorControl.Document).NotifyProgress('Highlighting', Change.LinesRange.StartPos.Line, Change.LinesRange.EndPos.Line, 0);
+    //Application.ProcessMessages;
+    for i := Change.LinesRange.StartPos.Line to Change.LinesRange.EndPos.Line do begin
+      if (i < 0) or (i > FEditorControl.Document.LastLine) then
+        Break;
+      //
+      line := FEditorControl.Document.GetLineText(i);
+      properties := FEditorControl.Document.LineProperties[i];
+      Highlight(line, properties.Analysis);
+      line := '';
+      //
+      //TNEDCustomDocumentAccess(FEditorControl.Document).NotifyProgress('Highlighting', Change.LinesRange.StartPos.Line, Change.LinesRange.EndPos.Line, i);
+      //Application.ProcessMessages;
+    end;
+    //TNEDCustomDocumentAccess(FEditorControl.Document).NotifyProgress('', -1, -1, -1);
+    //Application.ProcessMessages;
+  end;
   //
   if Change.Kind = dcReload then begin
     TNEDCustomDocumentAccess(FEditorControl.Document).NotifyProgress('Highlighting', Change.LinesRange.StartPos.Line, Change.LinesRange.EndPos.Line, 0);

@@ -53,7 +53,7 @@ type
     ModeStack: TNEDLexicalModeStack;
     ModeDepth: Byte;
     //
-    StringDelimiter: UTF8Char;
+    StringDelimiter: TNEDChar;
     //
     CommentKind: TNEDLexicalCommentKindEnum;
     CommentEndDelimiter: TNEDString;
