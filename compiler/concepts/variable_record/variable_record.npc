@@ -1,0 +1,30 @@
+﻿code 'variable records';
+
+{.
+  records can be constructed as variable structures using: 
+  declared_type = structure if condition { 
+    // fields for condition = true
+  } else {
+    // fields for condition = flase
+  } with {
+    // fields common to the structure in any condition
+  };
+.}  
+
+type
+  // thanks to @Tsoding casl config idea
+  Some_Variable_Struct = structure if condition {
+    // for condition = true the fields are those
+    field1: u8;
+    field2: string;
+  } else {
+    // for condition = flase the fields are those
+    field1: float;
+    field2: u8;
+  } with {
+    // combine upper fields with those in here
+    field3: float;
+    field4: pointer;
+  }
+  
+end.
