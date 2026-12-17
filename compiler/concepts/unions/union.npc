@@ -9,8 +9,8 @@ type
   Enum = structure link {
     some_array: Array[10] of Word;
     structure link {
-      field1: u8,
-      field2: u32
+      field1: u8;
+      field2: u32;
     } @ensure {
       this.size = some_array.size; // 
     }
