@@ -407,7 +407,7 @@ type
     procedure PushFrame(var AState: TNEDParserState; const AKind: TNEDStructuralFrameKindEnum; const AName: TNEDString; const ALine, AColumn: Integer);
     procedure PopFrame(var AState: TNEDParserState);
     procedure ProcessKeyword(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
-    procedure ProcessIdentifier(const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+    procedure ProcessIdentifier(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
     procedure ProcessOperator(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
     procedure ProcessToken(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
     procedure UpdateExpectation(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState);
@@ -455,7 +455,7 @@ var
 begin
   N := Length(FFrames);
   if N = 0 then begin
-    FillChar(AFrame, SizeOf(AFrame), 0);
+    AFrame := Default(TNEDStructuralFrame); // not FillChar
     Result := False;
     Exit;
   end;
@@ -471,7 +471,7 @@ var
 begin
   N := Length(FFrames);
   if N = 0 then begin
-    FillChar(AFrame, SizeOf(AFrame), 0);
+    AFrame := Default(TNEDStructuralFrame); // not FillChar
     Result := False;
     Exit;
   end;
@@ -492,7 +492,7 @@ begin
     end;
   end;
 
-  FillChar(AFrame, SizeOf(AFrame), 0);
+  AFrame := Default(TNEDStructuralFrame); // not FillChar
   Result := False;
 end;
 
@@ -531,6 +531,7 @@ end;
 procedure TNEDLineAnalysis.Clear;
 begin
   Tokens.Clear;
+  Context := Default(TNEDLineContext);
   Context.InState.Lexical.StringDelimiter := #0;
   Context.InState.Lexical.CommentEndDelimiter := '';
   Context.InState.Lexical.DirectiveEndDelimiter := '';
@@ -1183,6 +1184,8 @@ end;
 
 class function TNEDParser.InitialState: TNEDParserState;
 begin
+  Result := Default(TNEDParserState); // instead of FillChar
+
   Result.Lexical.Mode := lmNormal;
   Result.Lexical.StringDelimiter := #0;
   Result.Lexical.CommentDepth := 0;
@@ -1259,8 +1262,8 @@ var
 begin
   Result := False;
 
-  if ALeft.StateID <> ARight.StateID then
-    Exit;
+//  if ALeft.StateID <> ARight.StateID then
+//    Exit;
 
   if ALeft.Lexical.Mode <> ARight.Lexical.Mode then
     Exit;
@@ -1502,11 +1505,9 @@ var
   Frame: TNEDStructuralFrame;
   ParentScopeID: Cardinal;
 begin
-  FillChar(Frame, SizeOf(Frame), 0);
-
+  Frame := Default(TNEDStructuralFrame); // not FillChar
   Frame.Kind := AKind;
   Frame.Name := AName;
-
   Frame.StartLine := ALine;
   Frame.StartColumn := AColumn;
 
@@ -1621,28 +1622,28 @@ begin
   end;
 
 (*
-  { program }
+  // program
   if SameText(string(Name), 'project') then begin
     PushFrame(AState, sfkProject, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfOpensScope);
     Exit;
   end;
 
-  { unit }
+  // unit
   if SameText(string(Name), 'code') then begin
     PushFrame(AState, sfkCode, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfOpensScope);
     Exit;
   end;
 
-  { namespace }
+  // namespace
   if SameText(string(Name), 'namespace') then begin
     PushFrame(AState, sfkNamespace, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfOpensScope);
     Exit;
   end;
 
-  { class }
+  // class
   if SameText(string(Name), 'class') then begin
     FrameKind := sfkClass;
     PushFrame(AState, FrameKind, '', Location.Line, Location.Column);
@@ -1653,7 +1654,7 @@ begin
     Exit;
   end;
 
-  { structure }
+  // structure
   if SameText(string(Name), 'structure') then begin
     FrameKind := sfkStructure;
     PushFrame(AState, FrameKind, '', Location.Line, Location.Column);
@@ -1664,7 +1665,7 @@ begin
     Exit;
   end;
 
-  { record }
+  // record
   if SameText(string(Name), 'record') then begin
     PushFrame(AState, sfkRecord, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfContainsTypeDeclaration);
@@ -1672,7 +1673,7 @@ begin
     Exit;
   end;
 
-  { union }
+  // union
   if SameText(string(Name), 'union') then begin
     PushFrame(AState, sfkUnion, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfContainsTypeDeclaration);
@@ -1680,7 +1681,7 @@ begin
     Exit;
   end;
 
-  { interface }
+  // interface
   if SameText(string(Name), 'interface') then begin
     PushFrame(AState, sfkInterface, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfContainsTypeDeclaration);
@@ -1688,7 +1689,7 @@ begin
     Exit;
   end;
 
-  { enum }
+  // enum
   if SameText(string(Name), 'enum') then begin
     PushFrame(AState, sfkEnum, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfContainsTypeDeclaration);
@@ -1696,7 +1697,7 @@ begin
     Exit;
   end;
 
-  { procedure }
+  // procedure
   if SameText(string(Name), 'procedure') then begin
     AState.Structural.PendingConstruct := sfkProcedure;
     AState.Structural.PendingName := '';
@@ -1708,7 +1709,7 @@ begin
     Exit;
   end;
 
-  { function }
+  // function
   if SameText(string(Name), 'function') then begin
     AState.Structural.PendingConstruct := sfkFunction;
     AState.Structural.PendingName := '';
@@ -1720,7 +1721,7 @@ begin
     Exit;
   end;
 
-  { begin }
+  // begin
   if SameText(string(Name), 'begin') then begin
     // If a procedure/function was pending, this is its body.
     if AState.Structural.PendingConstruct in [sfkProcedure, sfkFunction] then begin
@@ -1736,7 +1737,7 @@ begin
     Exit;
   end;
 
-  { end }
+  // end
   if SameText(string(Name), 'end') then begin
     PopFrame(AState);
     Include(AAnalysis.Context.Flags, lcfClosesScope);
@@ -1744,7 +1745,7 @@ begin
     Exit;
   end;
 
-  { if }
+  // if
   if SameText(string(Name), 'if') then begin
     PushFrame(AState, sfkIf, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfContainsStatement);
@@ -1752,7 +1753,7 @@ begin
     Exit;
   end;
 
-  { else }
+  // else
   if SameText(string(Name), 'else') then begin
     if AState.Structural.Stack.Contains(sfkIf) then begin
       PushFrame(AState, sfkElse, '', Location.Line, Location.Column);
@@ -1762,7 +1763,7 @@ begin
     Exit;
   end;
 
-  { case }
+  // case
   if SameText(string(Name), 'case') then begin
     PushFrame(AState, sfkCase, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfContainsStatement);
@@ -1770,7 +1771,7 @@ begin
     Exit;
   end;
 
-  { for }
+  // for
   if SameText(string(Name), 'for') then begin
     PushFrame(AState, sfkFor, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfContainsStatement);
@@ -1778,7 +1779,7 @@ begin
     Exit;
   end;
 
-  { while }
+  // while
   if SameText(string(Name), 'while') then begin
     PushFrame(AState, sfkWhile, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfContainsStatement);
@@ -1786,7 +1787,7 @@ begin
     Exit;
   end;
 
-  { repeat }
+  // repeat
   if SameText(string(Name), 'repeat') then begin
     PushFrame(AState, sfkRepeat, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfContainsStatement);
@@ -1794,7 +1795,7 @@ begin
     Exit;
   end;
 
-  { with }
+  // with
   if SameText(string(Name), 'with') then begin
     PushFrame(AState, sfkWith, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfContainsStatement);
@@ -1802,7 +1803,7 @@ begin
     Exit;
   end;
 
-  { try }
+  // try
   if SameText(string(Name), 'try') then begin
     PushFrame(AState, sfkTry, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfContainsStatement);
@@ -1811,67 +1812,70 @@ begin
     Exit;
   end;
 
-  { except }
+  // except
   if SameText(string(Name), 'except') then begin
     PushFrame(AState, sfkExcept, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfContainsStatement);
     Exit;
   end;
 
-  { finally }
+  // finally
   if SameText(string(Name), 'finally') then begin
     PushFrame(AState, sfkFinally, '', Location.Line, Location.Column);
     Include(AAnalysis.Context.Flags, lcfContainsStatement);
     Exit;
   end;
 
-  { then }
+  // then
   if SameText(string(Name), 'then') then begin
     AState.Structural.Expectation := peStatement;
     Exit;
   end;
 
-  { var }
+  // var
   if SameText(string(Name), 'var') then begin
     AState.Structural.Expectation := peDeclaration;
     Exit;
   end;
 
-  { const }
+  // const
   if SameText(string(Name), 'const') then begin
     AState.Structural.Expectation := peDeclaration;
     Exit;
   end;
 
-  { type }
+  // type
   if SameText(string(Name), 'type') then begin
     AState.Structural.Expectation := peDeclaration;
     Exit;
   end;
 
-  { return }
+  // return
   if SameText(string(Name), 'return') then begin
     Include(AAnalysis.Context.Flags, lcfContainsStatement);
     AState.Structural.Expectation := peExpression;
     Exit;
   end;
 
-  { operators / declarations that terminate an expectation }
+  // operators / declarations that terminate an expectation
   if SameText(string(Name), 'do') then begin
     AState.Structural.Expectation := peStatement;
     Exit;
   end;
 
+  // of
   if SameText(string(Name), 'of') then begin
     AState.Structural.Expectation := peType;
     Exit;
   end;
 
+  // is
   if SameText(string(Name), 'is') then begin
     AState.Structural.Expectation := peType;
     Exit;
   end;
 
+  // as
   if SameText(string(Name), 'as') then begin
     AState.Structural.Expectation := peType;
     Exit;
@@ -1879,7 +1883,7 @@ begin
 *)
 end;
 
-procedure TNEDParser.ProcessIdentifier(const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ProcessIdentifier(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
 begin
   // At this stage an identifier is deliberately NOT resolved to a symbol.
   // That belongs to the semantic resolver.
@@ -1888,7 +1892,7 @@ begin
 
   if AState.Structural.PendingConstruct in [sfkProcedure, sfkFunction] then begin
     if AState.Structural.PendingName = '' then begin
-      AState.Structural.PendingName := GetTokenText('', AToken);
+      AState.Structural.PendingName := GetTokenText(AText, AToken);
     end;
   end;
 
@@ -1981,7 +1985,7 @@ begin
     end;
 
     ttkIdentifier: begin
-      ProcessIdentifier(AToken, AState, AAnalysis);
+      ProcessIdentifier(AText, AToken, AState, AAnalysis);
     end;
 
     ttkOperator: begin
