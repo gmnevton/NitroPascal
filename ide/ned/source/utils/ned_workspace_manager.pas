@@ -86,6 +86,7 @@ type
     function GetFirstProject: TEntryItem;
     //function FindProject(): TEntryItem;
     function FindParentProjectFromFileName(const AFileName: TNEDString): TEntryItem;
+    function FindFileInProject(const AProject: TEntryItem; const AFilePath: TNEDString): TEntryItem;
     //
     property Empty: Boolean read FEmpty;
     property Entries: TEntryView read FWorkspaceEntries;
@@ -326,6 +327,29 @@ begin
   Result := Nil;
 end;
 
+function TNEDWorkspace.FindFileInProject(const AProject: TEntryItem; const AFilePath: TNEDString): TEntryItem;
+var
+  Project: TNEDProject;
+  ProjectFile: TNEDProjectFile;
+  Entry: TEntryItem;
+begin
+  Result := Nil;
+  if (AProject <> Nil) and (AProject.Data <> Nil) and (TNEDProject(AProject.Data).&Type = ptProject) then begin
+    Project := TNEDProject(AProject.Data);
+    ProjectFile := Project.FindFile(AFilePath);
+    if ProjectFile <> Nil then begin
+      Entry := FWorkspaceEntries.GetFirstEntry;
+      while Entry <> Nil do begin
+        if (Entry.Data <> Nil) and (TObject(Entry.Data) is TNEDProjectFile) and (TNEDProjectFile(Entry.Data).AbsoluteFilePath = AFilePath) then begin
+          Exit(Entry);
+        end;
+        //
+        Entry := FWorkspaceEntries.GetNextEntry(Entry);
+      end;
+    end;
+  end;
+end;
+
 { TNEDWorkspaceManager }
 
 constructor TNEDWorkspaceManager.Create;
@@ -466,7 +490,14 @@ begin
     ProjectGroup := FWorkspace.CreateProjectGroup('');
   end;
   Assert(ProjectGroup <> Nil);
-  Entry := FWorkspace.AddFile(ProjectGroup, AFilePath);
+  //Entry := FWorkspace.AddFile(ProjectGroup, AFilePath);
+  // find project from file or create one
+  ParentProject := FWorkspace.FindParentProjectFromFileName(AFilePath);
+  if ParentProject = Nil then
+    Entry := FWorkspace.AddFile(ProjectGroup, AFilePath)
+  else
+    Entry := ParentProject;
+//    Entry := FWorkspace.FindFileInProject(ParentProject, AFilePath);
   ProjectGroup.Expand;
   Entry.Expand;
   if NEDViewForm.OpenFile(AFilePath, EditorContextReference, SplitType) then begin

@@ -276,8 +276,6 @@ type
     FLexer: TNEDLexer;
     FTexer: TNEDTexer;
     FParser: TNEDParser;
-    //
-    Analysis: TNEDLineAnalysis;
   public
     constructor Create(const ADocument: TNEDCustomDocument); reintroduce;
     destructor Destroy; override;
@@ -1132,12 +1130,10 @@ begin
   FLexer := TNEDLexer.Create;
   FTexer := TNEDTexer.Create(FLexer);
   FParser := TNEDParser.Create;
-  Analysis := Nil;
 end;
 
 destructor TNEDDocumentAnalyzer.Destroy;
 begin
-  Analysis := Nil;
   FParser.Free;
   FTexer.Free;
   FLexer.Free;
@@ -1162,8 +1158,6 @@ begin
   //
   FTexer.Clear;
   try
-    Analysis := TNEDLineAnalysis.Create;
-    //
     try
       FDocument.NotifyProgress('Analyzing', ALineFrom, ALineTo, 0);
       Application.ProcessMessages;
@@ -1179,7 +1173,6 @@ begin
     end;
   finally
     FTexer.Clear;
-    Analysis.Free;
   end;
 end;
 
@@ -1188,10 +1181,8 @@ var
   Props: TNEDLineProperties;
   LineText: TNEDString;
 //  Context: TNEDLineContext;
+  Analysis: TNEDLineAnalysis;
 begin
-  if Analysis = Nil then
-    Exit;
-  //
   Props := ADocument.LineProperties[ALine];
   // lfDirty - requires layout recalculation
   // lfSyntaxDirty - requires syntax reparse
@@ -1203,9 +1194,13 @@ begin
   FTexer.Tex;
   AInState.Lexical := FTexer.Lexer.State;
 
-  FParser.ParseRange(LineText, FTexer.Tokens.List, 0, Length(LineText), AInState, Analysis);
-  Props.Analysis := Analysis;
-  Props.Analysis.Tokens.Assign(FTexer.Tokens.List);
+  try
+    FParser.ParseRange(LineText, FTexer.Tokens.List, 0, Length(LineText), AInState, Analysis);
+    Props.Analysis := Analysis; // make a copy of properties
+    Props.Analysis.Tokens.Assign(FTexer.Tokens.List);
+  finally
+    Analysis.Free;
+  end;
 end;
 
 { TNEDStringList }

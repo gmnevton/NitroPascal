@@ -419,7 +419,7 @@ type
     //
     class function InitialState: TNEDParserState; static;
     //
-    procedure ParseRange(const AText: TNEDString; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+    procedure ParseRange(const AText: TNEDString; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; out AAnalysis: TNEDLineAnalysis);
     function StatesEqual(const ALeft, ARight: TNEDParserState): Boolean;
     //
     property Config: TNEDParserConfig read FConfig;
@@ -1210,15 +1210,19 @@ begin
   Result.StateID := 0;
 end;
 
-procedure TNEDParser.ParseRange(const AText: TNEDString; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ParseRange(const AText: TNEDString; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; out AAnalysis: TNEDLineAnalysis);
 var
   I: Integer;
   Frame: TNEDStructuralFrame;
   Token: TNEDTextToken;
   State: TNEDParserState;
 begin
-  AAnalysis.Clear;
+  AAnalysis := TNEDLineAnalysis.Create;
+  //AAnalysis.Clear;
   AAnalysis.Context.InState := AInState;
+//  AAnalysis.Elements := AInState.Semantic.;
+//  AAnalysis.Declarations.InState := AInState;
+//  AAnalysis.References.InState := AInState;
 
   State := AInState;
   Include(AAnalysis.Context.Flags, lcfContextDependsOnPreviousLine);
