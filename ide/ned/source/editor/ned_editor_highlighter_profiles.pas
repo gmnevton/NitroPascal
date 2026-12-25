@@ -349,6 +349,7 @@ var
   Keyword: TNEDString;
   KeywordKind: TNEDStructuralFrameKindEnum;
   KeywordRole: TNEDParserKeywordRoleEnum;
+  KeywordDeclarationKind: TNEDDeclarationKindEnum;
   KeywordAction: TNEDParserKeywordActionEnum;
   KeywordExpectation: TNEDParserExpectationEnum;
   KeywordContextFlags: TNEDLineContextFlags;
@@ -444,11 +445,12 @@ begin
       Keyword := ARoot.Document.NodeAsString(Root, 'Keyword', '');
       KeywordKind := TNEDParserKeyword.StringToStructuralFrameKind(ARoot.Document.NodeAsString(Root, 'Kind', ''));
       KeywordRole := TNEDParserKeyword.StringToParserKeywordRole(ARoot.Document.NodeAsString(Root, 'Role', ''));
+      KeywordDeclarationKind := TNEDParserKeyword.StringToParserKeywordDeclarationKind(ARoot.Document.NodeAsString(Root, 'DeclarationKind', ''));
       KeywordAction := TNEDParserKeyword.StringToParserKeywordAction(ARoot.Document.NodeAsString(Root, 'Action', ''));
       KeywordExpectation := TNEDParserKeyword.StringToParserExpectation(ARoot.Document.NodeAsString(Root, 'Expectation', ''));
       KeywordContextFlags := TNEDParserKeyword.StringToLineContextFlags(ARoot.Document.NodeAsString(Root, 'ContextFlags', ''));
       //
-      FKeywords.AddObject(Keyword, TNEDEditorParserKeyword.Create(KeywordKind, KeywordRole, KeywordAction, KeywordExpectation, KeywordContextFlags));
+      FKeywords.AddObject(Keyword, TNEDEditorParserKeyword.Create(KeywordKind, KeywordRole, KeywordDeclarationKind, KeywordAction, KeywordExpectation, KeywordContextFlags));
       Keyword := '';
       //
       Root := Root.NextSibling;

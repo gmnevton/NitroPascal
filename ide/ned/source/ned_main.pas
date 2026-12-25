@@ -282,7 +282,8 @@ uses
 //  ned_source_editor,
   ned_dialog_open,
   ned_dialog_message,
-  ned_config;
+  ned_config,
+  ned_editor_parser;
 
 type
   TWinControlAccess = class(TWinControl);

@@ -105,6 +105,19 @@ type
     property Frames[AIndex: Integer]: TNEDStructuralFrame read GetFrame;
   end;
 
+  TNEDDeclarationKindEnum = (
+    ndkNone,
+    ndkVariable,
+    ndkConstant,
+    ndkType,
+    ndkProperty,
+    ndkField,
+    ndkParameter,
+    ndkProcedure,
+    ndkFunction,
+    ndkNamespace
+  );
+
   TNEDStructuralState = packed record
     Stack: TNEDStructuralStack;
     CurrentConstruct: TNEDStructuralFrameKindEnum;
@@ -113,6 +126,7 @@ type
     PendingName: TNEDString;
     PendingStartLine: Integer;
     PendingStartColumn: Integer;
+    PendingDeclarationKind: TNEDDeclarationKindEnum;
   end;
 
 { Semantic state }
@@ -178,6 +192,29 @@ type
     CurrentTypeID: Cardinal;
   end;
 
+  TNEDSemanticModel = class
+  private
+    FSymbols: TObjectList<TNEDSymbol>;
+    FScopes: TObjectList<TNEDScope>;
+    FNextSymbolID: Cardinal;
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    procedure Clear;
+
+    function FindScope(const AScopeID: Cardinal): TNEDScope;
+    function AddScope(const AScopeID: Cardinal; const AParentScopeID: Cardinal; const AKind: TNEDScopeKindEnum; const AName: TNEDString): TNEDScope;
+
+    function FindSymbol(const AScopeID: Cardinal; const AName: TNEDString): TNEDSymbol;
+    function FindSymbolByID(const ASymbolID: Cardinal): TNEDSymbol;
+    function AddSymbol(const AScopeID: Cardinal; const AName: TNEDString; const AKind: TNEDSymbolKindEnum; const ADeclaration: TNEDSourceLocation): TNEDSymbol;
+    function ResolveSymbol(const AScopeID: Cardinal; const AName: TNEDString): TNEDSymbol;
+
+    property Symbols: TObjectList<TNEDSymbol> read FSymbols;
+    property Scopes: TObjectList<TNEDScope> read FScopes;
+  end;
+
 { Complete parser state }
 
   TNEDParserState = packed record
@@ -229,6 +266,9 @@ type
   );
 
   TNEDCodeElement = packed record
+    ID: Cardinal;
+    ParentID: Cardinal;
+
     Kind: TNEDCodeElementKindEnum;
 
     SourceRange: TNEDSourceRange;
@@ -326,18 +366,20 @@ type
   public
     Kind: TNEDStructuralFrameKindEnum;
     Role: TNEDParserKeywordRoleEnum;
+    DeclarationKind: TNEDDeclarationKindEnum;
     Action: TNEDParserKeywordActionEnum;
     Expectation: TNEDParserExpectationEnum;
     ContextFlags: TNEDLineContextFlags;
   public
-    constructor Create(const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum; const AAction: TNEDParserKeywordActionEnum;
-                       const AExpectation: TNEDParserExpectationEnum; const AContextFlags: TNEDLineContextFlags);
+    constructor Create(const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum; const ADeclarationKind: TNEDDeclarationKindEnum;
+                       const AAction: TNEDParserKeywordActionEnum; const AExpectation: TNEDParserExpectationEnum; const AContextFlags: TNEDLineContextFlags);
   end;
 
   TNEDParserKeyword = class
   public
     Text: TNEDString;
     Kind: TNEDStructuralFrameKindEnum;
+    DeclarationKind: TNEDDeclarationKindEnum;
     Role: TNEDParserKeywordRoleEnum;
     Action: TNEDParserKeywordActionEnum;
     Expectation: TNEDParserExpectationEnum;
@@ -351,6 +393,9 @@ type
     //
     class function ParserKeywordRoleToString(const Value: TNEDParserKeywordRoleEnum): TNEDString;
     class function StringToParserKeywordRole(Value: TNEDString): TNEDParserKeywordRoleEnum;
+    //
+    class function ParserKeywordDeclarationKindToString(const Value: TNEDDeclarationKindEnum): TNEDString;
+    class function StringToParserKeywordDeclarationKind(Value: TNEDString): TNEDDeclarationKindEnum;
     //
     class function ParserKeywordActionToString(const Value: TNEDParserKeywordActionEnum): TNEDString;
     class function StringToParserKeywordAction(Value: TNEDString): TNEDParserKeywordActionEnum;
@@ -379,8 +424,9 @@ type
     //
     function AddKeyword(const AKeyword: TNEDParserKeyword): TNEDParserKeyword; overload;
     //function AddKeyword(const AText: TNEDString; const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum): TNEDParserKeyword; overload;
-    function AddKeyword(const AText: TNEDString; const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum; const AAction: TNEDParserKeywordActionEnum;
-                        const AExpectation: TNEDParserExpectationEnum; const AContextFlags: TNEDLineContextFlags): TNEDParserKeyword; overload;
+    function AddKeyword(const AText: TNEDString; const AFrameKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum; const ADeclarationKind: TNEDDeclarationKindEnum;
+                        const AAction: TNEDParserKeywordActionEnum; const AExpectation: TNEDParserExpectationEnum; const AContextFlags: TNEDLineContextFlags): TNEDParserKeyword; overload;
+
     function FindKeyword(const AText: TNEDString): TNEDParserKeyword;
     //
     property Keywords: TObjectList<TNEDParserKeyword> read FKeywords;
@@ -392,6 +438,7 @@ type
   TNEDParser = class
   private
     FConfig: TNEDParserConfig;
+    FSemanticModel: TNEDSemanticModel;
     FVersion: Cardinal;
 
     function GetTokenText(const AText: TNEDString; const AToken: TNEDTextToken): TNEDString;
@@ -404,6 +451,8 @@ type
     function GetDeclarationSymbolKind(const AKind: TNEDStructuralFrameKindEnum): TNEDSymbolKindEnum;
     function CreateScopeID(const AParentScopeID: Cardinal; const AFrame: TNEDStructuralFrame): Cardinal;
     function CalculateStateID(const AState: TNEDParserState): Cardinal;
+    function DeclarationKindToSymbolKind(const AKind: TNEDDeclarationKindEnum): TNEDSymbolKindEnum;
+    //
     procedure PushFrame(var AState: TNEDParserState; const AKind: TNEDStructuralFrameKindEnum; const AName: TNEDString; const ALine, AColumn: Integer);
     procedure PopFrame(var AState: TNEDParserState);
     procedure ProcessKeyword(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
@@ -411,6 +460,12 @@ type
     procedure ProcessOperator(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
     procedure ProcessToken(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
     procedure UpdateExpectation(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState);
+    //
+    function CreateScope(const AParentScopeID: Cardinal; const AFrameKind: TNEDStructuralFrameKindEnum; const AKind: TNEDScopeKindEnum; const AName: TNEDString; const ALocation: TNEDSourceLocation): TNEDScope;
+    function FindScope(const AScopeID: Cardinal): TNEDScope;
+    function FindSymbol(const AScopeID: Cardinal; const AName: TNEDString): TNEDSymbol;
+    function AddSymbol(const AScopeID: Cardinal; const AName: TNEDString; const AKind: TNEDSymbolKindEnum; const ADeclaration: TNEDSourceLocation): TNEDSymbol;
+    function ResolveSymbol(const AScopeID: Cardinal; const AName: TNEDString): TNEDSymbol;
   public
     constructor Create;
     destructor Destroy; override;
@@ -423,6 +478,7 @@ type
     function StatesEqual(const ALeft, ARight: TNEDParserState): Boolean;
     //
     property Config: TNEDParserConfig read FConfig;
+    property SemanticModel: TNEDSemanticModel read FSemanticModel;
     property Version: Cardinal read FVersion;
   end;
 
@@ -438,6 +494,8 @@ begin
     FFrames[i].Name := '';
   end;
   SetLength(FFrames, 0);
+
+//  FFrames := Nil;
 end;
 
 procedure TNEDStructuralStack.Push(const AFrame: TNEDStructuralFrame);
@@ -446,7 +504,7 @@ var
 begin
   N := Length(FFrames);
   SetLength(FFrames, N + 1);
-  FFrames[N] := AFrame;
+  FFrames[N] := AFrame; // copy of record
 end;
 
 function TNEDStructuralStack.Pop(out AFrame: TNEDStructuralFrame): Boolean;
@@ -460,7 +518,7 @@ begin
     Exit;
   end;
 
-  AFrame := FFrames[N - 1];
+  AFrame := FFrames[N - 1]; // copy of record
   SetLength(FFrames, N - 1);
   Result := True;
 end;
@@ -476,7 +534,7 @@ begin
     Exit;
   end;
 
-  AFrame := FFrames[N - 1];
+  AFrame := FFrames[N - 1]; // copy of record
   Result := True;
 end;
 
@@ -486,7 +544,7 @@ var
 begin
   for I := Length(FFrames) - 1 downto 0 do begin
     if FFrames[I].Kind = AKind then begin
-      AFrame := FFrames[I];
+      AFrame := FFrames[I]; // copy of record
       Result := True;
       Exit;
     end;
@@ -511,6 +569,177 @@ end;
 function TNEDStructuralStack.GetFrame(AIndex: Integer): TNEDStructuralFrame;
 begin
   Result := FFrames[AIndex];
+end;
+
+{ TNEDSemanticModel }
+
+constructor TNEDSemanticModel.Create;
+begin
+  inherited Create;
+
+  FSymbols := TObjectList<TNEDSymbol>.Create(True);
+  FScopes := TObjectList<TNEDScope>.Create(True);
+end;
+
+destructor TNEDSemanticModel.Destroy;
+begin
+  Clear;
+  FSymbols.Free;
+  FScopes.Free;
+  inherited;
+end;
+
+procedure TNEDSemanticModel.Clear;
+var
+  Scope: TNEDScope;
+begin
+  FSymbols.Clear;
+  FScopes.Clear;
+
+  FNextSymbolID := 0;
+
+  // Global scope. Its ID is always zero.
+  Scope := TNEDScope.Create;
+  Scope.ID := 0;
+  Scope.Kind := skGlobal;
+  Scope.Name := '';
+  Scope.Parent := Nil;
+  Scope.OwnerSymbol := Nil;
+
+  FScopes.Add(Scope);
+end;
+
+
+function TNEDSemanticModel.FindScope(const AScopeID: Cardinal): TNEDScope;
+var
+  I: Integer;
+begin
+  Result := Nil;
+
+  for I := 0 to FScopes.Count - 1 do
+    if FScopes[I].ID = AScopeID then
+      Exit(FScopes[I]);
+end;
+
+function TNEDSemanticModel.AddScope(const AScopeID, AParentScopeID: Cardinal; const AKind: TNEDScopeKindEnum; const AName: TNEDString): TNEDScope;
+var
+  ParentScope: TNEDScope;
+begin
+  // Reuse an existing scope when incremental parsing encounters the same structural scope again
+  Result := FindScope(AScopeID);
+
+  if Result <> Nil then begin
+    Result.Kind := AKind;
+    Result.Name := AName;
+
+    if AScopeID <> 0 then
+      Result.Parent := FindScope(AParentScopeID);
+
+    Exit;
+  end;
+
+  ParentScope := FindScope(AParentScopeID);
+
+  Result := TNEDScope.Create;
+  Result.ID := AScopeID;
+  Result.Kind := AKind;
+  Result.Name := AName;
+  Result.Parent := ParentScope;
+  Result.OwnerSymbol := Nil;
+
+  FScopes.Add(Result);
+end;
+
+function TNEDSemanticModel.FindSymbol(const AScopeID: Cardinal; const AName: TNEDString): TNEDSymbol;
+var
+  I: Integer;
+  Symbol: TNEDSymbol;
+begin
+  Result := Nil;
+
+  for I := 0 to FSymbols.Count - 1 do begin
+    Symbol := FSymbols[I];
+
+    if (Symbol.OwnerScope <> nil) and (Symbol.OwnerScope.ID = AScopeID) and SameText(String(Symbol.Name), String(AName)) then
+      Exit(Symbol);
+  end;
+end;
+
+function TNEDSemanticModel.FindSymbolByID(const ASymbolID: Cardinal): TNEDSymbol;
+var
+  I: Integer;
+begin
+  Result := Nil;
+
+  if ASymbolID = 0 then
+    Exit;
+
+  for I := 0 to FSymbols.Count - 1 do
+    if FSymbols[I].ID = ASymbolID then
+      Exit(FSymbols[I]);
+end;
+
+function TNEDSemanticModel.AddSymbol(const AScopeID: Cardinal; const AName: TNEDString; const AKind: TNEDSymbolKindEnum; const ADeclaration: TNEDSourceLocation): TNEDSymbol;
+var
+  I: Integer;
+  Scope: TNEDScope;
+  Symbol: TNEDSymbol;
+begin
+  Scope := FindScope(AScopeID);
+
+  if Scope = Nil then
+    Exit(Nil);
+
+  // Reuse an existing symbol at the same declaration location.
+  for I := 0 to FSymbols.Count - 1 do begin
+    Symbol := FSymbols[I];
+
+    if (Symbol.OwnerScope = Scope) and
+       (Symbol.Declaration.Line = ADeclaration.Line) and
+       (Symbol.Declaration.Column = ADeclaration.Column) and
+       SameText(String(Symbol.Name), String(AName)) then
+    begin
+      Symbol.Kind := AKind;
+      Symbol.Declaration := ADeclaration;
+      Exit(Symbol);
+    end;
+  end;
+
+  Result := TNEDSymbol.Create;
+
+  Inc(FNextSymbolID);
+
+  // Zero is reserved as an invalid/unassigned symbol ID.
+  if FNextSymbolID = 0 then
+    Inc(FNextSymbolID);
+
+  Result.ID := FNextSymbolID;
+  Result.Name := AName;
+  Result.Kind := AKind;
+  Result.SymbolTypeID := 0;
+  Result.Declaration := ADeclaration;
+  Result.OwnerScope := Scope;
+  Result.OwnerSymbol := Scope.OwnerSymbol;
+
+  FSymbols.Add(Result);
+end;
+
+function TNEDSemanticModel.ResolveSymbol(const AScopeID: Cardinal; const AName: TNEDString): TNEDSymbol;
+var
+  Scope: TNEDScope;
+begin
+  Result := Nil;
+
+  Scope := FindScope(AScopeID);
+
+  while Scope <> Nil do begin
+    Result := FindSymbol(Scope.ID, AName);
+
+    if Result <> Nil then
+      Exit;
+
+    Scope := Scope.Parent;
+  end;
 end;
 
 { TNEDLineAnalysis }
@@ -589,12 +818,13 @@ end;
 
 { TNEDEditorParserKeyword }
 
-constructor TNEDEditorParserKeyword.Create(const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum;
+constructor TNEDEditorParserKeyword.Create(const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum; const ADeclarationKind: TNEDDeclarationKindEnum;
   const AAction: TNEDParserKeywordActionEnum; const AExpectation: TNEDParserExpectationEnum; const AContextFlags: TNEDLineContextFlags);
 begin
   inherited Create;
   Kind := AKind;
   Role := ARole;
+  DeclarationKind := ADeclarationKind;
   Action := AAction;
   Expectation := AExpectation;
   ContextFlags := AContextFlags;
@@ -749,6 +979,48 @@ begin
     Result := pkrLiteral
   else if Value = 'structural' then
     Result := pkrStructural;
+end;
+
+class function TNEDParserKeyword.ParserKeywordDeclarationKindToString(const Value: TNEDDeclarationKindEnum): TNEDString;
+begin
+  case Value of
+    ndkVariable : Result := 'Variable';
+    ndkConstant : Result := 'Constant';
+    ndkType     : Result := 'Type';
+    ndkProperty : Result := 'Property';
+    ndkField    : Result := 'Field';
+    ndkParameter: Result := 'Parameter';
+    ndkProcedure: Result := 'Procedure';
+    ndkFunction : Result := 'Function';
+    ndkNamespace: Result := 'Namespace';
+  else
+    Result := 'None';
+  end;
+end;
+
+class function TNEDParserKeyword.StringToParserKeywordDeclarationKind(Value: TNEDString): TNEDDeclarationKindEnum;
+begin
+  Value := LowerCase(Value);
+  Result := ndkNone;
+  //
+  if Value = 'variable' then
+    Result := ndkVariable
+  else if Value = 'constant' then
+    Result := ndkConstant
+  else if Value = 'type' then
+    Result := ndkType
+  else if Value = 'property' then
+    Result := ndkProperty
+  else if Value = 'field' then
+    Result := ndkField
+  else if Value = 'parameter' then
+    Result := ndkParameter
+  else if Value = 'procedure' then
+    Result := ndkProcedure
+  else if Value = 'function' then
+    Result := ndkFunction
+  else if Value = 'namespace' then
+    Result := ndkNamespace;
 end;
 
 class function TNEDParserKeyword.ParserKeywordActionToString(const Value: TNEDParserKeywordActionEnum): TNEDString;
@@ -968,6 +1240,7 @@ var
   Keyword: TNEDString;
   KeywordKind: TNEDStructuralFrameKindEnum;
   KeywordRole: TNEDParserKeywordRoleEnum;
+  KeywordDeclarationKind: TNEDDeclarationKindEnum;
   KeywordAction: TNEDParserKeywordActionEnum;
   KeywordExpectation: TNEDParserExpectationEnum;
   KeywordContextFlags: TNEDLineContextFlags;
@@ -982,11 +1255,12 @@ begin
     Keyword := ASource.Keywords.Strings[i];
     KeywordKind := TNEDEditorParserKeyword(ASource.Keywords.Objects[i]).Kind;
     KeywordRole := TNEDEditorParserKeyword(ASource.Keywords.Objects[i]).Role;
+    KeywordDeclarationKind := TNEDEditorParserKeyword(ASource.Keywords.Objects[i]).DeclarationKind;
     KeywordAction := TNEDEditorParserKeyword(ASource.Keywords.Objects[i]).Action;
     KeywordExpectation := TNEDEditorParserKeyword(ASource.Keywords.Objects[i]).Expectation;
     KeywordContextFlags := TNEDEditorParserKeyword(ASource.Keywords.Objects[i]).ContextFlags;
     //
-    AddKeyword(Keyword, KeywordKind, KeywordRole, KeywordAction, KeywordExpectation, KeywordContextFlags);
+    AddKeyword(Keyword, KeywordKind, KeywordRole, KeywordDeclarationKind, KeywordAction, KeywordExpectation, KeywordContextFlags);
     Keyword := '';
   end;
 end;
@@ -1027,114 +1301,114 @@ begin
   FCaseSensitive := False;
 
   // operators
-  AddKeyword('and',       sfkUnknown, pkrOperator, pkaNone, peNone, []);
-  AddKeyword('as',        sfkUnknown, pkrOperator, pkaSetExpectation, peType, []);
-  AddKeyword('div',       sfkUnknown, pkrOperator, pkaNone, peNone, []);
-  AddKeyword('in',        sfkUnknown, pkrOperator, pkaNone, peNone, []);
-  AddKeyword('is',        sfkUnknown, pkrOperator, pkaSetExpectation, peType, []);
-  AddKeyword('mod',       sfkUnknown, pkrOperator, pkaNone, peNone, []);
-  AddKeyword('not',       sfkUnknown, pkrOperator, pkaNone, peNone, []);
-  AddKeyword('of',        sfkUnknown, pkrOperator, pkaSetExpectation, peType, []);
-  AddKeyword('or',        sfkUnknown, pkrOperator, pkaNone, peNone, []);
-  AddKeyword('shl',       sfkUnknown, pkrOperator, pkaNone, peNone, []);
-  AddKeyword('shr',       sfkUnknown, pkrOperator, pkaNone, peNone, []);
-  AddKeyword('to',        sfkUnknown, pkrOperator, pkaNone, peNone, []);
-  AddKeyword('xor',       sfkUnknown, pkrOperator, pkaNone, peNone, []);
+  AddKeyword('and',       sfkUnknown, pkrOperator, ndkNone, pkaNone, peNone, []);
+  AddKeyword('as',        sfkUnknown, pkrOperator, ndkNone, pkaSetExpectation, peType, []);
+  AddKeyword('div',       sfkUnknown, pkrOperator, ndkNone, pkaNone, peNone, []);
+  AddKeyword('in',        sfkUnknown, pkrOperator, ndkNone, pkaNone, peNone, []);
+  AddKeyword('is',        sfkUnknown, pkrOperator, ndkNone, pkaSetExpectation, peType, []);
+  AddKeyword('mod',       sfkUnknown, pkrOperator, ndkNone, pkaNone, peNone, []);
+  AddKeyword('not',       sfkUnknown, pkrOperator, ndkNone, pkaNone, peNone, []);
+  AddKeyword('of',        sfkUnknown, pkrOperator, ndkNone, pkaSetExpectation, peType, []);
+  AddKeyword('or',        sfkUnknown, pkrOperator, ndkNone, pkaNone, peNone, []);
+  AddKeyword('shl',       sfkUnknown, pkrOperator, ndkNone, pkaNone, peNone, []);
+  AddKeyword('shr',       sfkUnknown, pkrOperator, ndkNone, pkaNone, peNone, []);
+  AddKeyword('to',        sfkUnknown, pkrOperator, ndkNone, pkaNone, peNone, []);
+  AddKeyword('xor',       sfkUnknown, pkrOperator, ndkNone, pkaNone, peNone, []);
 
   // literals and special predefined values
-  AddKeyword('nil',       sfkUnknown, pkrLiteral, pkaNone, peNone, []);
-  AddKeyword('result',    sfkUnknown, pkrLiteral, pkaNone, peNone, []);
+  AddKeyword('nil',       sfkUnknown, pkrLiteral, ndkNone, pkaNone, peNone, []);
+  AddKeyword('result',    sfkUnknown, pkrLiteral, ndkNone, pkaNone, peNone, []);
 
   // type-related keywords
-  AddKeyword('array',     sfkUnknown, pkrType, pkaNone, peNone, []);
-  AddKeyword('packed',    sfkUnknown, pkrType, pkaNone, peNone, []);
-  AddKeyword('record',    sfkRecord,  pkrStructural, pkaOpenFrame, peNone, [lcfContainsTypeDeclaration, lcfOpensScope]);
-  AddKeyword('set',       sfkUnknown, pkrType, pkaNone, peNone, []);
-  AddKeyword('string',    sfkUnknown, pkrType, pkaNone, peNone, []);
+  AddKeyword('array',     sfkUnknown, pkrType, ndkNone, pkaNone, peNone, []);
+  AddKeyword('packed',    sfkUnknown, pkrType, ndkNone, pkaNone, peNone, []);
+  AddKeyword('record',    sfkRecord,  pkrStructural, ndkNone, pkaOpenFrame, peNone, [lcfContainsTypeDeclaration, lcfOpensScope]);
+  AddKeyword('set',       sfkUnknown, pkrType, ndkNone, pkaNone, peNone, []);
+  AddKeyword('string',    sfkUnknown, pkrType, ndkNone, pkaNone, peNone, []);
 
   // declaration keywords
-  AddKeyword('const',          sfkUnknown, pkrDeclaration, pkaSetExpectation, peDeclaration, []);
-  AddKeyword('label',          sfkUnknown, pkrDeclaration, pkaSetExpectation, peDeclaration, []);
-  AddKeyword('resourcestring', sfkUnknown, pkrDeclaration, pkaSetExpectation, peDeclaration, []);
-  AddKeyword('threadvar',      sfkUnknown, pkrDeclaration, pkaSetExpectation, peDeclaration, []);
-  AddKeyword('type',           sfkUnknown, pkrDeclaration, pkaSetExpectation, peDeclaration, []);
-  AddKeyword('var',            sfkUnknown, pkrDeclaration, pkaSetExpectation, peDeclaration, []);
+  AddKeyword('const',          sfkUnknown, pkrDeclaration, ndkConstant, pkaSetExpectation, peDeclaration, []);
+  AddKeyword('label',          sfkUnknown, pkrDeclaration, ndkNone, pkaSetExpectation, peDeclaration, []);
+  AddKeyword('resourcestring', sfkUnknown, pkrDeclaration, ndkNone, pkaSetExpectation, peDeclaration, []);
+  AddKeyword('threadvar',      sfkUnknown, pkrDeclaration, ndkNone, pkaSetExpectation, peDeclaration, []);
+  AddKeyword('type',           sfkUnknown, pkrDeclaration, ndkType, pkaSetExpectation, peDeclaration, []);
+  AddKeyword('var',            sfkUnknown, pkrDeclaration, ndkVariable, pkaSetExpectation, peDeclaration, []);
 
 
   // structural declarations
-  AddKeyword('class',         sfkClass,     pkrStructural,  pkaOpenFrame, peNone, [lcfContainsClassDeclaration, lcfContainsTypeDeclaration, lcfOpensScope]);
-  AddKeyword('code',          sfkCode,      pkrStructural,  pkaOpenFrame, peNone, [lcfOpensScope]);
-  AddKeyword('constructor',   sfkProcedure, pkrDeclaration, pkaPendingDeclaration, peIdentifier, [lcfContainsProcedureDeclaration, lcfContainsDeclaration]);
-  AddKeyword('destructor',    sfkProcedure, pkrDeclaration, pkaPendingDeclaration, peIdentifier, [lcfContainsProcedureDeclaration, lcfContainsDeclaration]);
-  AddKeyword('dispinterface', sfkInterface, pkrStructural,  pkaOpenFrame, peNone, [lcfContainsTypeDeclaration, lcfOpensScope]);
+  AddKeyword('class',         sfkClass,     pkrStructural, ndkNone,  pkaOpenFrame, peNone, [lcfContainsClassDeclaration, lcfContainsTypeDeclaration, lcfOpensScope]);
+  AddKeyword('code',          sfkCode,      pkrStructural, ndkNone,  pkaOpenFrame, peNone, [lcfOpensScope]);
+  AddKeyword('constructor',   sfkProcedure, pkrDeclaration, ndkProcedure, pkaPendingDeclaration, peIdentifier, [lcfContainsProcedureDeclaration, lcfContainsDeclaration]);
+  AddKeyword('destructor',    sfkProcedure, pkrDeclaration, ndkProcedure, pkaPendingDeclaration, peIdentifier, [lcfContainsProcedureDeclaration, lcfContainsDeclaration]);
+  AddKeyword('dispinterface', sfkInterface, pkrStructural, ndkNone,  pkaOpenFrame, peNone, [lcfContainsTypeDeclaration, lcfOpensScope]);
 //  AddKeyword('function',      sfkFunction,   pkrStructural);
-  AddKeyword('interface',     sfkInterface, pkrStructural,  pkaOpenFrame, peNone, [lcfContainsTypeDeclaration, lcfOpensScope]);
-  AddKeyword('object',        sfkObject,    pkrStructural,  pkaOpenFrame, peNone, [lcfContainsTypeDeclaration, lcfOpensScope]);
+  AddKeyword('interface',     sfkInterface, pkrStructural, ndkNone,  pkaOpenFrame, peNone, [lcfContainsTypeDeclaration, lcfOpensScope]);
+  AddKeyword('object',        sfkObject,    pkrStructural, ndkNone,  pkaOpenFrame, peNone, [lcfContainsTypeDeclaration, lcfOpensScope]);
 //  AddKeyword('procedure',     sfkProcedure,  pkrStructural);
 //  AddKeyword('program',       sfkProgram,    pkrStructural);
-  AddKeyword('library',       sfkLibrary,   pkrStructural,  pkaOpenFrame, peNone, [lcfOpensScope]);
-  AddKeyword('project',       sfkProject,   pkrStructural,  pkaOpenFrame, peNone, [lcfOpensScope]);
+  AddKeyword('library',       sfkLibrary,   pkrStructural, ndkNone,  pkaOpenFrame, peNone, [lcfOpensScope]);
+  AddKeyword('project',       sfkProject,   pkrStructural, ndkNone,  pkaOpenFrame, peNone, [lcfOpensScope]);
 
 
   // structural blocks and control flow
-  AddKeyword('begin',   sfkBeginBlock, pkrStructural, pkaBeginBlock, peStatement,  [lcfOpensScope, lcfContainsStatement]);
-  AddKeyword('case',    sfkCase,       pkrStructural, pkaOpenFrame,  peExpression, [lcfContainsStatement]);
-  AddKeyword('else',    sfkElse,       pkrStructural, pkaElse,       peStatement,  [lcfContainsStatement]);
-  AddKeyword('end',     sfkUnknown,    pkrStructural, pkaEndBlock,   peNone,       [lcfClosesScope]);
-  AddKeyword('except',  sfkExcept,     pkrStructural, pkaOpenFrame,  peNone,       [lcfContainsStatement]);
-  AddKeyword('finally', sfkFinally,    pkrStructural, pkaOpenFrame,  peNone,       [lcfContainsStatement]);
-  AddKeyword('for',     sfkFor,        pkrStructural, pkaOpenFrame,  peIdentifier, [lcfContainsStatement]);
-  AddKeyword('if',      sfkIf,         pkrStructural, pkaOpenFrame,  peExpression, [lcfContainsStatement]);
-  AddKeyword('repeat',  sfkRepeat,     pkrStructural, pkaOpenFrame,  peStatement,  [lcfContainsStatement]);
-  AddKeyword('try',     sfkTry,        pkrStructural, pkaOpenFrame,  peStatement,  [lcfContainsStatement, lcfOpensScope]);
-  AddKeyword('while',   sfkWhile,      pkrStructural, pkaOpenFrame,  peExpression, [lcfContainsStatement]);
-  AddKeyword('with',    sfkWith,       pkrStructural, pkaOpenFrame,  peExpression, [lcfContainsStatement]);
+  AddKeyword('begin',   sfkBeginBlock, pkrStructural, ndkNone, pkaBeginBlock, peStatement,  [lcfOpensScope, lcfContainsStatement]);
+  AddKeyword('case',    sfkCase,       pkrStructural, ndkNone, pkaOpenFrame,  peExpression, [lcfContainsStatement]);
+  AddKeyword('else',    sfkElse,       pkrStructural, ndkNone, pkaElse,       peStatement,  [lcfContainsStatement]);
+  AddKeyword('end',     sfkUnknown,    pkrStructural, ndkNone, pkaEndBlock,   peNone,       [lcfClosesScope]);
+  AddKeyword('except',  sfkExcept,     pkrStructural, ndkNone, pkaOpenFrame,  peNone,       [lcfContainsStatement]);
+  AddKeyword('finally', sfkFinally,    pkrStructural, ndkNone, pkaOpenFrame,  peNone,       [lcfContainsStatement]);
+  AddKeyword('for',     sfkFor,        pkrStructural, ndkNone, pkaOpenFrame,  peIdentifier, [lcfContainsStatement]);
+  AddKeyword('if',      sfkIf,         pkrStructural, ndkNone, pkaOpenFrame,  peExpression, [lcfContainsStatement]);
+  AddKeyword('repeat',  sfkRepeat,     pkrStructural, ndkNone, pkaOpenFrame,  peStatement,  [lcfContainsStatement]);
+  AddKeyword('try',     sfkTry,        pkrStructural, ndkNone, pkaOpenFrame,  peStatement,  [lcfContainsStatement, lcfOpensScope]);
+  AddKeyword('while',   sfkWhile,      pkrStructural, ndkNone, pkaOpenFrame,  peExpression, [lcfContainsStatement]);
+  AddKeyword('with',    sfkWith,       pkrStructural, ndkNone, pkaOpenFrame,  peExpression, [lcfContainsStatement]);
 
   // contextual control-flow keywords
-  AddKeyword('do',    sfkUnknown, pkrStructural, pkaSetExpectation, peStatement,  []);
-  AddKeyword('then',  sfkUnknown, pkrStructural, pkaSetExpectation, peStatement,  []);
-  AddKeyword('until', sfkUnknown, pkrStructural, pkaSetExpectation, peExpression, []);
+  AddKeyword('do',    sfkUnknown, pkrStructural, ndkNone, pkaSetExpectation, peStatement,  []);
+  AddKeyword('then',  sfkUnknown, pkrStructural, ndkNone, pkaSetExpectation, peStatement,  []);
+  AddKeyword('until', sfkUnknown, pkrStructural, ndkNone, pkaSetExpectation, peExpression, []);
 
   // Assembly
-  AddKeyword('asm', sfkAssembly, pkrStructural, pkaOpenFrame, peNone, [lcfOpensScope]);
+  AddKeyword('asm', sfkAssembly, pkrStructural, ndkNone, pkaOpenFrame, peNone, [lcfOpensScope]);
 
   // statements and control transfer
-  AddKeyword('break',     sfkUnknown, pkrStatement, pkaNone, peNone, [lcfContainsStatement]);
-  AddKeyword('defer',     sfkUnknown, pkrStatement, pkaNone, peNone, [lcfContainsStatement]);
-  AddKeyword('exit',      sfkUnknown, pkrStatement, pkaNone, peNone, [lcfContainsStatement]);
-  AddKeyword('goto',      sfkUnknown, pkrStatement, pkaNone, peNone, [lcfContainsStatement]);
-  AddKeyword('inherited', sfkUnknown, pkrStatement, pkaNone, peNone, [lcfContainsStatement]);
-  AddKeyword('raise',     sfkUnknown, pkrStatement, pkaNone, peNone, [lcfContainsStatement]);
-  AddKeyword('return',    sfkUnknown, pkrStatement, pkaSetExpectation, peExpression, [lcfContainsStatement]);
+  AddKeyword('break',     sfkUnknown, pkrStatement, ndkNone, pkaNone, peNone, [lcfContainsStatement]);
+  AddKeyword('defer',     sfkUnknown, pkrStatement, ndkNone, pkaNone, peNone, [lcfContainsStatement]);
+  AddKeyword('exit',      sfkUnknown, pkrStatement, ndkNone, pkaNone, peNone, [lcfContainsStatement]);
+  AddKeyword('goto',      sfkUnknown, pkrStatement, ndkNone, pkaNone, peNone, [lcfContainsStatement]);
+  AddKeyword('inherited', sfkUnknown, pkrStatement, ndkNone, pkaNone, peNone, [lcfContainsStatement]);
+  AddKeyword('raise',     sfkUnknown, pkrStatement, ndkNone, pkaNone, peNone, [lcfContainsStatement]);
+  AddKeyword('return',    sfkUnknown, pkrStatement, ndkNone, pkaSetExpectation, peExpression, [lcfContainsStatement]);
 
   // modifiers and member access
-  AddKeyword('default',   sfkUnknown, pkrModifier, pkaNone, peNone, []);
-  AddKeyword('export',    sfkUnknown, pkrModifier, pkaNone, peNone, []);
-  AddKeyword('exports',   sfkUnknown, pkrModifier, pkaNone, peNone, []);
-  AddKeyword('inline',    sfkUnknown, pkrModifier, pkaNone, peNone, []);
-  AddKeyword('out',       sfkUnknown, pkrModifier, pkaNone, peNone, []);
-  AddKeyword('private',   sfkUnknown, pkrModifier, pkaNone, peNone, []);
-  AddKeyword('protected', sfkUnknown, pkrModifier, pkaNone, peNone, []);
-  AddKeyword('public',    sfkUnknown, pkrModifier, pkaNone, peNone, []);
-  AddKeyword('read',      sfkUnknown, pkrModifier, pkaNone, peNone, []);
-  AddKeyword('write',     sfkUnknown, pkrModifier, pkaNone, peNone, []);
+  AddKeyword('default',   sfkUnknown, pkrModifier, ndkNone, pkaNone, peNone, []);
+  AddKeyword('export',    sfkUnknown, pkrModifier, ndkNone, pkaNone, peNone, []);
+  AddKeyword('exports',   sfkUnknown, pkrModifier, ndkNone, pkaNone, peNone, []);
+  AddKeyword('inline',    sfkUnknown, pkrModifier, ndkNone, pkaNone, peNone, []);
+  AddKeyword('out',       sfkUnknown, pkrModifier, ndkNone, pkaNone, peNone, []);
+  AddKeyword('private',   sfkUnknown, pkrModifier, ndkNone, pkaNone, peNone, []);
+  AddKeyword('protected', sfkUnknown, pkrModifier, ndkNone, pkaNone, peNone, []);
+  AddKeyword('public',    sfkUnknown, pkrModifier, ndkNone, pkaNone, peNone, []);
+  AddKeyword('read',      sfkUnknown, pkrModifier, ndkNone, pkaNone, peNone, []);
+  AddKeyword('write',     sfkUnknown, pkrModifier, ndkNone, pkaNone, peNone, []);
 
   // module, and initialization sections
-  AddKeyword('finalization',   sfkUnknown, pkrSection, pkaNone, peNone, []);
-  AddKeyword('init',           sfkUnknown, pkrSection, pkaNone, peNone, []);
-  AddKeyword('initialization', sfkUnknown, pkrSection, pkaNone, peNone, []);
-  AddKeyword('import',         sfkUnknown, pkrSection, pkaNone, peNone, []);
-  AddKeyword('imports',        sfkUnknown, pkrSection, pkaNone, peNone, []);
-  AddKeyword('uses',           sfkUnknown, pkrSection, pkaNone, peNone, []);
+  AddKeyword('finalization',   sfkUnknown, pkrSection, ndkNone, pkaNone, peNone, []);
+  AddKeyword('init',           sfkUnknown, pkrSection, ndkNone, pkaNone, peNone, []);
+  AddKeyword('initialization', sfkUnknown, pkrSection, ndkNone, pkaNone, peNone, []);
+  AddKeyword('import',         sfkUnknown, pkrSection, ndkNone, pkaNone, peNone, []);
+  AddKeyword('imports',        sfkUnknown, pkrSection, ndkNone, pkaNone, peNone, []);
+  AddKeyword('uses',           sfkUnknown, pkrSection, ndkNone, pkaNone, peNone, []);
 
   // remaining contextual keywords
-  AddKeyword('property', sfkUnknown, pkrDeclaration, pkaSetExpectation, peDeclaration, []);
+  AddKeyword('property', sfkUnknown, pkrDeclaration, ndkProperty, pkaSetExpectation, peDeclaration, []);
 end;
 
 function TNEDParserConfig.AddKeyword(const AKeyword: TNEDParserKeyword): TNEDParserKeyword;
 begin
   //Result := AddKeyword(AKeyword.Text, AKeyword.Kind, AKeyword.Role);
-  Result := AddKeyword(AKeyword.Text, AKeyword.Kind, AKeyword.Role, AKeyword.Action, AKeyword.Expectation, AKeyword.ContextFlags);
+  Result := AddKeyword(AKeyword.Text, AKeyword.Kind, AKeyword.Role, AKeyword.DeclarationKind, AKeyword.Action, AKeyword.Expectation, AKeyword.ContextFlags);
 end;
 
 //function TNEDParserConfig.AddKeyword(const AText: TNEDString; const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum): TNEDParserKeyword;
@@ -1142,14 +1416,15 @@ end;
 //  Result := AddKeyword(AText, AKind, ARole, pkaNone, peNone, []);
 //end;
 
-function TNEDParserConfig.AddKeyword(const AText: TNEDString; const AKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum;
+function TNEDParserConfig.AddKeyword(const AText: TNEDString; const AFrameKind: TNEDStructuralFrameKindEnum; const ARole: TNEDParserKeywordRoleEnum; const ADeclarationKind: TNEDDeclarationKindEnum;
   const AAction: TNEDParserKeywordActionEnum; const AExpectation: TNEDParserExpectationEnum; const AContextFlags: TNEDLineContextFlags): TNEDParserKeyword;
 begin
   Result := TNEDParserKeyword.Create;
 
   Result.Text := AText;
-  Result.Kind := AKind;
+  Result.Kind := AFrameKind;
   Result.Role := ARole;
+  Result.DeclarationKind := ADeclarationKind;
   Result.Action := AAction;
   Result.Expectation := AExpectation;
   Result.ContextFlags := AContextFlags;
@@ -1168,11 +1443,13 @@ constructor TNEDParser.Create;
 begin
   inherited Create;
   FConfig := TNEDParserConfig.Create;
+  FSemanticModel := TNEDSemanticModel.Create;
   Reset;
 end;
 
 destructor TNEDParser.Destroy;
 begin
+  FSemanticModel.Free;
   FConfig.Free;
   inherited Destroy;
 end;
@@ -1180,6 +1457,7 @@ end;
 procedure TNEDParser.Reset;
 begin
   FVersion := 0;
+  FSemanticModel.Clear;
 end;
 
 class function TNEDParser.InitialState: TNEDParserState;
@@ -1205,10 +1483,12 @@ begin
   Result.Structural.PendingName := '';
   Result.Structural.PendingStartLine := 0;
   Result.Structural.PendingStartColumn := 0;
+  Result.Structural.PendingDeclarationKind := ndkNone;
 
   Result.Semantic.CurrentScopeID := 0;
   Result.Semantic.CurrentSymbolID := 0;
   Result.Semantic.CurrentTypeID := 0;
+
 
   Result.StateID := 0;
 end;
@@ -1262,20 +1542,53 @@ var
 begin
   Result := False;
 
-//  if ALeft.StateID <> ARight.StateID then
-//    Exit;
+  { Lexical state }
 
   if ALeft.Lexical.Mode <> ARight.Lexical.Mode then
     Exit;
 
-  if ALeft.Lexical.CommentDepth <> ARight.Lexical.CommentDepth then
+  if ALeft.Lexical.ModeDepth <> ARight.Lexical.ModeDepth then
+    Exit;
+
+  if ALeft.Lexical.ModeDepth > NEDMaxLexicalModeDepth then
+    Exit;
+
+  for I := 0 to ALeft.Lexical.ModeDepth - 1 do begin
+    if ALeft.Lexical.ModeStack[I] <> ARight.Lexical.ModeStack[I] then
+      Exit;
+  end;
+
+  if ALeft.Lexical.StringDelimiter <> ARight.Lexical.StringDelimiter then
     Exit;
 
   if ALeft.Lexical.CommentKind <> ARight.Lexical.CommentKind then
     Exit;
 
+  if ALeft.Lexical.CommentEndDelimiter <> ARight.Lexical.CommentEndDelimiter then
+    Exit;
+
+  if ALeft.Lexical.CommentCanNest <> ARight.Lexical.CommentCanNest then
+    Exit;
+
+  if ALeft.Lexical.CommentCanBeNested <> ARight.Lexical.CommentCanBeNested then
+    Exit;
+
+  if ALeft.Lexical.CommentDepth <> ARight.Lexical.CommentDepth then
+    Exit;
+
+  if ALeft.Lexical.DirectiveEndDelimiter <> ARight.Lexical.DirectiveEndDelimiter then
+    Exit;
+
   if ALeft.Lexical.DirectiveDepth <> ARight.Lexical.DirectiveDepth then
     Exit;
+
+  if ALeft.Lexical.CompilerVariableEndDelimiter <> ARight.Lexical.CompilerVariableEndDelimiter then
+    Exit;
+
+  if ALeft.Lexical.CompilerVariableDepth <> ARight.Lexical.CompilerVariableDepth then
+    Exit;
+
+  { Structural state }
 
   if ALeft.Structural.CurrentConstruct <> ARight.Structural.CurrentConstruct then
     Exit;
@@ -1284,6 +1597,18 @@ begin
     Exit;
 
   if ALeft.Structural.PendingConstruct <> ARight.Structural.PendingConstruct then
+    Exit;
+
+  if ALeft.Structural.PendingName <> ARight.Structural.PendingName then
+    Exit;
+
+  if ALeft.Structural.PendingStartLine <> ARight.Structural.PendingStartLine then
+    Exit;
+
+  if ALeft.Structural.PendingStartColumn <> ARight.Structural.PendingStartColumn then
+    Exit;
+
+  if ALeft.Structural.PendingDeclarationKind <> ARight.Structural.PendingDeclarationKind then
     Exit;
 
   if ALeft.Structural.Stack.Count <> ARight.Structural.Stack.Count then
@@ -1295,11 +1620,29 @@ begin
 
     if LFrame.Kind <> RFrame.Kind then
       Exit;
+
+    if LFrame.Name <> RFrame.Name then
+      Exit;
+
     if LFrame.ScopeID <> RFrame.ScopeID then
+      Exit;
+
+    if LFrame.StartLine <> RFrame.StartLine then
+      Exit;
+
+    if LFrame.StartColumn <> RFrame.StartColumn then
       Exit;
   end;
 
+  { Semantic state }
+
   if ALeft.Semantic.CurrentScopeID <> ARight.Semantic.CurrentScopeID then
+    Exit;
+
+  if ALeft.Semantic.CurrentSymbolID <> ARight.Semantic.CurrentSymbolID then
+    Exit;
+
+  if ALeft.Semantic.CurrentTypeID <> ARight.Semantic.CurrentTypeID then
     Exit;
 
   Result := True;
@@ -1457,42 +1800,80 @@ var
   I: Integer;
   H: Cardinal;
   Frame: TNEDStructuralFrame;
+
+  procedure AddValue(const AValue: Cardinal);
+  begin
+    // 32-bit hash mixing
+    // uses only bitwise operations, so it does not depend on the compiler's overflow-check setting.
+    H := H xor AValue;
+    H := H xor (H shl 13);
+    H := H xor (H shr 17);
+    H := H xor (H shl 5);
+  end;
+
+  procedure AddString(const AValue: TNEDString);
+  var
+    J: Integer;
+  begin
+    AddValue(Cardinal(Length(AValue)));
+
+    for J := 1 to Length(AValue) do
+      AddValue(Cardinal(Ord(AValue[J])));
+  end;
+
 begin
   H := 2166136261;
 
-  H := H xor Ord(AState.Lexical.Mode);
-  H := H * 16777619;
+  { Lexical state }
 
-  H := H xor Cardinal(AState.Lexical.CommentDepth);
-  H := H * 16777619;
+  AddValue(Ord(AState.Lexical.Mode));
+  AddValue(AState.Lexical.ModeDepth);
 
-  H := H xor Ord(AState.Lexical.CommentKind);
-  H := H * 16777619;
+  for I := 0 to AState.Lexical.ModeDepth - 1 do
+    AddValue(Ord(AState.Lexical.ModeStack[I]));
 
-  H := H xor Cardinal(AState.Lexical.DirectiveDepth);
-  H := H * 16777619;
+  AddValue(Cardinal(Ord(AState.Lexical.StringDelimiter)));
 
-  H := H xor Ord(AState.Structural.CurrentConstruct);
-  H := H * 16777619;
+  AddValue(Ord(AState.Lexical.CommentKind));
+  AddString(AState.Lexical.CommentEndDelimiter);
+  AddValue(Ord(AState.Lexical.CommentCanNest));
+  AddValue(Ord(AState.Lexical.CommentCanBeNested));
+  AddValue(Cardinal(AState.Lexical.CommentDepth));
 
-  H := H xor Ord(AState.Structural.Expectation);
-  H := H * 16777619;
+  AddString(AState.Lexical.DirectiveEndDelimiter);
+  AddValue(Cardinal(AState.Lexical.DirectiveDepth));
 
-  H := H xor Ord(AState.Structural.PendingConstruct);
-  H := H * 16777619;
+  AddString(AState.Lexical.CompilerVariableEndDelimiter);
+  AddValue(Cardinal(AState.Lexical.CompilerVariableDepth));
 
-  H := H xor AState.Semantic.CurrentScopeID;
-  H := H * 16777619;
+  { Structural state }
+
+  AddValue(Ord(AState.Structural.CurrentConstruct));
+  AddValue(Ord(AState.Structural.Expectation));
+  AddValue(Ord(AState.Structural.PendingConstruct));
+
+  AddString(AState.Structural.PendingName);
+  AddValue(Cardinal(AState.Structural.PendingStartLine));
+  AddValue(Cardinal(AState.Structural.PendingStartColumn));
+  AddValue(Ord(AState.Structural.PendingDeclarationKind));
+
+  AddValue(Cardinal(AState.Structural.Stack.Count));
 
   for I := 0 to AState.Structural.Stack.Count - 1 do begin
     Frame := AState.Structural.Stack.Frames[I];
 
-    H := H xor Ord(Frame.Kind);
-    H := H * 16777619;
-
-    H := H xor Frame.ScopeID;
-    H := H * 16777619;
+    AddValue(Ord(Frame.Kind));
+    AddString(Frame.Name);
+    AddValue(Frame.ScopeID);
+    AddValue(Cardinal(Frame.StartLine));
+    AddValue(Cardinal(Frame.StartColumn));
   end;
+
+  { Semantic state }
+
+  AddValue(AState.Semantic.CurrentScopeID);
+  AddValue(AState.Semantic.CurrentSymbolID);
+  AddValue(AState.Semantic.CurrentTypeID);
 
   if H = 0 then
     H := 1;
@@ -1500,10 +1881,30 @@ begin
   Result := H;
 end;
 
+function TNEDParser.DeclarationKindToSymbolKind(const AKind: TNEDDeclarationKindEnum): TNEDSymbolKindEnum;
+begin
+  case AKind of
+    ndkVariable:   Result := symVariable;
+    ndkConstant:   Result := symConstant;
+    ndkType:       Result := symType;
+    ndkProperty:   Result := symProperty;
+    ndkField:      Result := symField;
+    ndkParameter:  Result := symParameter;
+    ndkProcedure:  Result := symProcedure;
+    ndkFunction:   Result := symFunction;
+    ndkNamespace:  Result := symNamespace;
+  else
+    Result := symUnknown;
+  end;
+end;
+
 procedure TNEDParser.PushFrame(var AState: TNEDParserState; const AKind: TNEDStructuralFrameKindEnum; const AName: TNEDString; const ALine, AColumn: Integer);
 var
   Frame: TNEDStructuralFrame;
   ParentScopeID: Cardinal;
+  ScopeKind: TNEDScopeKindEnum;
+  Location: TNEDSourceLocation;
+  Scope: TNEDScope;
 begin
   Frame := Default(TNEDStructuralFrame); // not FillChar
   Frame.Kind := AKind;
@@ -1511,15 +1912,30 @@ begin
   Frame.StartLine := ALine;
   Frame.StartColumn := AColumn;
 
+  //Frame.ScopeID := CreateScopeID(ParentScopeID, Frame);
+
   ParentScopeID := AState.Semantic.CurrentScopeID;
-  Frame.ScopeID := CreateScopeID(ParentScopeID, Frame);
+  ScopeKind := GetFrameScopeKind(AKind);
+
+  if ScopeKind <> skUnknown then begin
+    Location := Default(TNEDSourceLocation);
+    Location.Line := ALine;
+    Location.Column := AColumn;
+
+    Scope := CreateScope(ParentScopeID, AKind, ScopeKind, AName, Location);
+    Frame.ScopeID := Scope.ID;
+    AState.Semantic.CurrentScopeID := Scope.ID;
+  end
+  else begin
+    // Structural frames that do not introduce a semantic scope inherit their parent's scope
+    Frame.ScopeID := ParentScopeID;
+  end;
 
   AState.Structural.Stack.Push(Frame);
-  AState.Structural.CurrentConstruct := AKind;
 
+  AState.Structural.CurrentConstruct := AKind;
   AState.Semantic.CurrentScopeID := Frame.ScopeID;
   AState.Semantic.CurrentSymbolID := 0;
-
   AState.Structural.Expectation := peNone;
 end;
 
@@ -1555,6 +1971,11 @@ var
   Keyword: TNEDParserKeyword;
   Location: TNEDSourceLocation;
   FrameKind: TNEDStructuralFrameKindEnum;
+  SymbolID: Cardinal;
+  Symbol: TNEDSymbol;
+  Scope: TNEDScope;
+  ClosedFrame: TNEDStructuralFrame;
+  ParentFrame: TNEDStructuralFrame;
 begin
   Name := GetTokenText(AText, AToken);
 
@@ -1583,17 +2004,26 @@ begin
       AState.Structural.PendingName := '';
       AState.Structural.PendingStartLine := Location.Line;
       AState.Structural.PendingStartColumn := Location.Column;
+      AState.Structural.PendingDeclarationKind := Keyword.DeclarationKind;
       AState.Structural.Expectation := Keyword.Expectation;
     end;
 
     // begin block
     pkaBeginBlock: begin
-      // complete a pending procedure/function declaration
       if AState.Structural.PendingConstruct in [sfkProcedure, sfkFunction] then begin
+        SymbolID := AState.Semantic.CurrentSymbolID;
         PushFrame(AState, AState.Structural.PendingConstruct, AState.Structural.PendingName, AState.Structural.PendingStartLine, AState.Structural.PendingStartColumn);
+
+        // Associate the newly created procedure/function scope with its declaration symbol
+        Scope := FindScope(AState.Semantic.CurrentScopeID);
+        Symbol := FSemanticModel.FindSymbolByID(SymbolID);
+
+        if (Scope <> Nil) and (Symbol <> Nil) then
+          Scope.OwnerSymbol := Symbol;
 
         AState.Structural.PendingConstruct := sfkUnknown;
         AState.Structural.PendingName := '';
+        AState.Structural.PendingDeclarationKind := ndkNone;
 
         Include(AAnalysis.Context.Flags, lcfOpensScope);
       end;
@@ -1604,7 +2034,26 @@ begin
 
     // close structural frame
     pkaEndBlock: begin
-      PopFrame(AState);
+      if AState.Structural.Stack.Pop(ClosedFrame) then begin
+        if (ClosedFrame.Kind = sfkBeginBlock) and AState.Structural.Stack.Peek(ParentFrame) and (ParentFrame.Kind in [sfkProcedure, sfkFunction]) then begin
+          PopFrame(AState);
+        end
+        else begin
+          if AState.Structural.Stack.Peek(ParentFrame) then
+            AState.Semantic.CurrentScopeID := ParentFrame.ScopeID
+          else
+            AState.Semantic.CurrentScopeID := 0;
+
+          AState.Semantic.CurrentSymbolID := 0;
+          AState.Structural.Expectation := peNone;
+        end;
+
+        if AState.Structural.Stack.Peek(ParentFrame) then
+          AState.Structural.CurrentConstruct := ParentFrame.Kind
+        else
+          AState.Structural.CurrentConstruct := sfkUnknown;
+      end;
+
       Include(AAnalysis.Context.Flags, lcfClosesScope);
     end;
 
@@ -1884,30 +2333,53 @@ begin
 end;
 
 procedure TNEDParser.ProcessIdentifier(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+var
+  Name: TNEDString;
+  Symbol: TNEDSymbol;
 begin
-  // At this stage an identifier is deliberately NOT resolved to a symbol.
-  // That belongs to the semantic resolver.
-  AAnalysis.AddElement(cekReference, AToken.Offset, AToken.Length);
-  Include(AAnalysis.Context.Flags, lcfContainsReference);
+  Name := GetTokenText(AText, AToken);
 
   if AState.Structural.PendingConstruct in [sfkProcedure, sfkFunction] then begin
     if AState.Structural.PendingName = '' then begin
-      AState.Structural.PendingName := GetTokenText(AText, AToken);
+      AState.Structural.PendingName := Name;
+
+      Symbol := AddSymbol(AState.Semantic.CurrentScopeID, Name, DeclarationKindToSymbolKind(AState.Structural.PendingDeclarationKind), TokenLocation(AText, AToken));
+      if Symbol <> Nil then begin
+        AState.Semantic.CurrentSymbolID := Symbol.ID;
+
+        AAnalysis.AddDeclaration(Symbol.ID, AToken.Offset, AToken.Length);
+      end;
+
+      AAnalysis.AddElement(cekDeclaration, AToken.Offset, AToken.Length);
+
+      Include(AAnalysis.Context.Flags, lcfContainsDeclaration);
+      Exit;
     end;
   end;
 
-  case AState.Structural.Expectation of
-    peType: begin
-      AAnalysis.AddElement(cekType, AToken.Offset, AToken.Length);
-    end;
-
-    peDeclaration: begin
+  case AState.Structural.PendingDeclarationKind of
+    ndkVariable,
+    ndkConstant,
+    ndkType,
+    ndkProperty,
+    ndkField,
+    ndkParameter: begin
       AAnalysis.AddElement(cekDeclaration, AToken.Offset, AToken.Length);
       Include(AAnalysis.Context.Flags, lcfContainsDeclaration);
+      AState.Structural.Expectation := peNone;
+      Exit;
     end;
+
   end;
 
-  AState.Structural.Expectation := peNone;
+  if AState.Structural.Expectation = peType then begin
+    AAnalysis.AddElement(cekType, AToken.Offset, AToken.Length);
+    AState.Structural.Expectation := peNone;
+    Exit;
+  end;
+
+  AAnalysis.AddElement(cekReference, AToken.Offset, AToken.Length);
+  Include(AAnalysis.Context.Flags, lcfContainsReference);
 end;
 
 procedure TNEDParser.ProcessOperator(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
@@ -2016,6 +2488,42 @@ begin
     AState.Structural.Expectation := peNone;
     Exit;
   end;
+end;
+
+function TNEDParser.CreateScope(const AParentScopeID: Cardinal; const AFrameKind: TNEDStructuralFrameKindEnum; const AKind: TNEDScopeKindEnum; const AName: TNEDString; const ALocation: TNEDSourceLocation): TNEDScope;
+var
+  Frame: TNEDStructuralFrame;
+  ScopeID: Cardinal;
+begin
+  Frame := Default(TNEDStructuralFrame);
+
+  Frame.Kind := AFrameKind;
+  Frame.Name := AName;
+  Frame.StartLine := ALocation.Line;
+  Frame.StartColumn := ALocation.Column;
+
+  ScopeID := CreateScopeID(AParentScopeID, Frame);
+  Result := FSemanticModel.AddScope(ScopeID, AParentScopeID, AKind, AName);
+end;
+
+function TNEDParser.FindScope(const AScopeID: Cardinal): TNEDScope;
+begin
+  Result := FSemanticModel.FindScope(AScopeID);
+end;
+
+function TNEDParser.FindSymbol(const AScopeID: Cardinal; const AName: TNEDString): TNEDSymbol;
+begin
+  Result := FSemanticModel.FindSymbol(AScopeID, AName);
+end;
+
+function TNEDParser.AddSymbol(const AScopeID: Cardinal; const AName: TNEDString; const AKind: TNEDSymbolKindEnum; const ADeclaration: TNEDSourceLocation): TNEDSymbol;
+begin
+  Result := FSemanticModel.AddSymbol(AScopeID, AName, AKind, ADeclaration);
+end;
+
+function TNEDParser.ResolveSymbol(const AScopeID: Cardinal; const AName: TNEDString): TNEDSymbol;
+begin
+  Result := FSemanticModel.ResolveSymbol(AScopeID, AName);
 end;
 
 end.
