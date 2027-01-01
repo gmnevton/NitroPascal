@@ -1,0 +1,23 @@
+﻿code 'scope management';
+
+SomeOuterTestProc() {
+
+  SomeInnerTestProc(body: SourceCode): Any {
+    param := args[1]; // this should be annotated by: @parent_scope: param := ...
+    @insert: body; // place source code here while compiling
+    return some_result;
+  };
+  
+  // call SomeInnerTestProc()
+  SomeInnerTestProc(@code: { some_result := IntToStr(param); ); // here compiler will show error for unknown identifier 'param', to fix the problem, user must annotate the 'param' variable of SomeInnerTestProc() with @parent_scope.
+
+  // the NitroPascal language also has the @upper_scope annotation, where user can set the level of how many upper jumps the scope must be traversed backward, or user can specify the scope by its name: global or explicit procedure name
+  // for example:
+  //   @upper_scope(1) or 
+  //   @upper_scope(global) or 
+  //   @upper_scope(SomeOuterTestProc) or
+  /  user can use explicit @global annotation
+  
+};
+
+end.
