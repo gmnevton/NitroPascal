@@ -4,7 +4,7 @@
 //
 // Author: Grzegorz Molenda
 // Created: 2024-12-27
-// Modified: 2026-10
+// Modified: 2027-01
 // All rights reserved.
 //
 
@@ -71,9 +71,14 @@ type
   end;
 
   TNEDSourceLocation = packed record
+  public
+    //FileName: String;
     Line: Integer;
     Column: Integer;
     Length: Integer;
+    //
+    constructor Create(const ALine, AColumn: Integer); overload;
+    constructor Create(const ALine, AColumn, ALength: Integer); overload;
   end;
 
   TNEDSourceRange = packed record
@@ -219,6 +224,20 @@ type
   end;
 
 implementation
+
+{ TNEDSourceLocation }
+
+constructor TNEDSourceLocation.Create(const ALine, AColumn: Integer);
+begin
+  Create(ALine, AColumn, 0);
+end;
+
+constructor TNEDSourceLocation.Create(const ALine, AColumn, ALength: Integer);
+begin
+  Line := ALine;
+  Column := AColumn;
+  Length := ALength;
+end;
 
 { TNEDLexerConfig }
 

@@ -4,7 +4,7 @@
 //
 // Author: Grzegorz Molenda
 // Created: 2024-12-27
-// Modified: 2026-06
+// Modified: 2027-01
 // All rights reserved.
 //
 
@@ -267,9 +267,10 @@ begin
     Buffer.LoadFromFile(FilePath);
     Editor := View.NewEditor(Buffer, Info);
     Editor.Invalidate;
+    Application.ProcessMessages;
     //
     //Buffer.LoadFromFile(FilePath);
-    Buffer.Reload; // send notification to the attached editor
+    Buffer.Analyze; // send notification to the attached editor
     //
     Editor.SetFocus;
     //
@@ -293,6 +294,8 @@ begin
     end;
     //
     Editor := View.NewEditor(Buffer, Info);
+    Editor.Invalidate;
+    Application.ProcessMessages;
     //
     Buffer.Reload;
     //

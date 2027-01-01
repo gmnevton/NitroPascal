@@ -4,7 +4,7 @@
 //
 // Author: Grzegorz Molenda
 // Created: 2024-12-27
-// Modified: 2026-12
+// Modified: 2027-01
 // All rights reserved.
 //
 
@@ -161,6 +161,9 @@ type
   end;
 
 implementation
+
+uses
+  Windows;
 
 { TNEDHighlightRule }
 
@@ -412,7 +415,7 @@ begin
 
 //  FDeclarationFont.Color := clGreen;
   Rule := AddRule(hsDeclaration, ADefaultFont);
-  Rule.FontForeground := clNavy;
+  Rule.FontForeground := RGB(255, 92, 92);
   Rule.FontStyle := [fsBold];
 
   Rule := AddRule(hsReference, ADefaultFont);

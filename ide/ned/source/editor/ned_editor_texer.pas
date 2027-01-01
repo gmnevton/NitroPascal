@@ -4,7 +4,7 @@
 //
 // Author: Grzegorz Molenda
 // Created: 2024-12-27
-// Modified: 2026-10
+// Modified: 2027-01
 // All rights reserved.
 //
 
@@ -32,7 +32,7 @@ uses
 //   ▼
 // 2. SYNTACTIC LEVEL
 //   │
-// statements / expressions / declarations / constructs
+// statements / expressions / declarations (types/consts/vars/procedures) / constructs (loops/ifs/cases/declarations/expressions)
 //   │
 //   ▼
 // 3. STRUCTURAL LEVEL
@@ -53,6 +53,7 @@ type
     ttkIdentifier,
     ttkString,
     ttkNumber,
+    ttkLiteral,
     ttkPunctuation,
     ttkComment,
     ttkDirective,
@@ -219,7 +220,8 @@ type
 
     FKeywords: TNEDTextSet;
     FOperators: TNEDTextSet;
-    FPunctuation: TNEDTextSet;
+    FLiterals: TNEDTextSet;
+    FPunctuations: TNEDTextSet;
 
     FBooleanLiterals: TNEDTextSet;
     FNilLiterals: TNEDTextSet;
@@ -275,7 +277,8 @@ type
     //
     property Keywords: TNEDTextSet read FKeywords;
     property Operators: TNEDTextSet read FOperators;
-    property Punctuation: TNEDTextSet read FPunctuation;
+    property Literals: TNEDTextSet read FLiterals;
+    property Punctuations: TNEDTextSet read FPunctuations;
     //
     property BooleanLiterals: TNEDTextSet read FBooleanLiterals;
     property NilLiterals: TNEDTextSet read FNilLiterals;
@@ -325,6 +328,7 @@ type
     function IsNumberChar(AChar: UTF8Char): Boolean;
     //
     function IsOperatorChar(AChar: UTF8Char): Boolean;
+    function IsLiteralChar(AChar: UTF8Char): Boolean;
     function IsPunctuationChar(AChar: UTF8Char): Boolean;
     function IsKeyword(const AIdentifier: TNEDString): Boolean;
     function IsDirectiveKeyword(const AIdentifier: TNEDString): Boolean;
@@ -344,6 +348,7 @@ type
     procedure TexCompilerVariable;
     procedure TexCompilerVariableIdentifier;
     procedure TexOperator;
+    procedure TexLiteral;
     procedure TexPunctuation;
     //
     procedure TexUnknown;
@@ -805,7 +810,8 @@ begin
   inherited Create;
   FKeywords := TNEDTextSet.Create;
   FOperators := TNEDTextSet.Create(True);
-  FPunctuation := TNEDTextSet.Create(True);
+  FLiterals := TNEDTextSet.Create;
+  FPunctuations := TNEDTextSet.Create(True);
   FBooleanLiterals := TNEDTextSet.Create;
   FNilLiterals := TNEDTextSet.Create;
   FDirectiveKeywords := TNEDTextSet.Create;
@@ -821,7 +827,8 @@ begin
   FDirectiveKeywords.Free;
   FNilLiterals.Free;
   FBooleanLiterals.Free;
-  FPunctuation.Free;
+  FPunctuations.Free;
+  FLiterals.Free;
   FOperators.Free;
   FKeywords.Free;
 
@@ -862,7 +869,8 @@ begin
 
   FKeywords.Assign(ASource.Keywords);
   FOperators.Assign(ASource.Operators);
-  FPunctuation.Assign(ASource.Punctuation);
+  FLiterals.Assign(ASource.Literals);
+  FPunctuations.Assign(ASource.Punctuations);
 
   FBooleanLiterals.Assign(ASource.BooleanLiterals);
   FNilLiterals.Assign(ASource.NilLiterals);
@@ -925,7 +933,8 @@ begin
 
   FKeywords.Assign(ASource.Keywords);
   FOperators.Assign(ASource.Operators);
-  FPunctuation.Assign(ASource.Punctuation);
+  FLiterals.Assign(ASource.Literals);
+  FPunctuations.Assign(ASource.Punctuations);
 
   FBooleanLiterals.Assign(ASource.BooleanLiterals);
   FNilLiterals.Assign(ASource.NilLiterals);
@@ -990,7 +999,8 @@ begin
 
   FKeywords.Clear;
   FOperators.Clear;
-  FPunctuation.Clear;
+  FLiterals.Clear;
+  FPunctuations.Clear;
 
   FBooleanLiterals.Clear;
   FNilLiterals.Clear;
@@ -1047,7 +1057,8 @@ begin
 
   FKeywords.Clear;
   FOperators.Clear;
-  FPunctuation.Clear;
+  FLiterals.Clear;
+  FPunctuations.Clear;
   FBooleanLiterals.Clear;
   FNilLiterals.Clear;
   FDirectiveKeywords.Clear;
@@ -1210,9 +1221,14 @@ begin
   Result := FConfig.Operators.PosInArrayExactIndexed(AChar) > -1;
 end;
 
+function TNEDTexer.IsLiteralChar(AChar: UTF8Char): Boolean;
+begin
+  Result := FConfig.Literals.PosInArrayExactIndexed(AChar) > -1;
+end;
+
 function TNEDTexer.IsPunctuationChar(AChar: UTF8Char): Boolean;
 begin
-  Result := FConfig.Punctuation.PosInArrayExactIndexed(AChar) > -1;
+  Result := FConfig.Punctuations.PosInArrayExactIndexed(AChar) > -1;
 end;
 
 function TNEDTexer.IsKeyword(const AIdentifier: TNEDString): Boolean;
@@ -1294,6 +1310,51 @@ begin
   if IsKeyword(Identifier) then
     TokenKind := ttkKeyword
   else
+    // @TODO:
+    // texer needs to be able to say that identifier is something more than just some text,
+    // but it's current implementation only knows about one line of text, and this line might not be complete statement,
+    // so we need to do some horrible things to fix the situation, like maybe patch the preceding line,
+    // to accurately reflect the state of texer
+
+    // here we need to determine if identifier is something more complex, like procedure declaration or call statement,
+    // but depending on current config, where it might be set, that procedure declaration is defined as:
+    //
+    // procedure name_identifier(params);
+    // (local declarations)
+    // begin
+    //   statements;
+    // end;
+    //
+    // or for function declaration, the definition is:
+    //
+    // function name_identifier(params): return_type;
+    // (local declarations)
+    // begin
+    //   statements;
+    // end;
+    //
+    // or for language like NitroPascal, where there is no keywords like 'procedure' or 'function' and
+    // each procedure, with or without return type, is declared as:
+    //
+    // name_identifier(params)[: return_type] {
+    //   statements;
+    // };
+
+//      if IsTokenOfComplexType(ALine, AText, AToken, AState, AAnalysis, ComplexTypeKind) then begin
+//        // procedure
+//        if SameText(string(Name), 'procedure') then begin
+//          AState.Structural.PendingConstruct := sfkProcedure;
+//          AState.Structural.PendingName := '';
+//          AState.Structural.PendingStartLine := Location.Line;
+//          AState.Structural.PendingStartColumn := Location.Column;
+//          AState.Structural.Expectation := peIdentifier;
+//          Include(AAnalysis.Context.Flags, lcfContainsProcedureDeclaration);
+//          Include(AAnalysis.Context.Flags, lcfContainsDeclaration);
+//          Exit;
+//        end;
+//      end
+//      else
+
     TokenKind := ttkIdentifier;
   Identifier := '';
 
@@ -1573,6 +1634,17 @@ begin
   AddToken(ttkOperator, StartPosition, FLexer.Position - StartPosition);
 end;
 
+procedure TNEDTexer.TexLiteral;
+var
+  StartPosition: Integer;
+  C: UTF8Char;
+begin
+  StartPosition := FLexer.Position;
+
+  if FLexer.NextChar(C) then
+    AddToken(ttkLiteral, StartPosition, FLexer.Position - StartPosition);
+end;
+
 procedure TNEDTexer.TexPunctuation;
 var
   StartPosition: Integer;
@@ -1640,6 +1712,8 @@ begin
           TexNumber
         else if IsOperatorChar(C) then
           TexOperator
+        else if IsLiteralChar(C) then
+          TexLiteral
         else if IsPunctuationChar(C) then begin
           // special handling for constructs which cause the lexer to enter another lexical state
           if C = FConfig.StringDelimiter then

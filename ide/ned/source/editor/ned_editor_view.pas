@@ -4,7 +4,7 @@
 //
 // Author: Grzegorz Molenda
 // Created: 2024-12-27
-// Modified: 2026-10
+// Modified: 2027-01
 // All rights reserved.
 //
 
@@ -3304,7 +3304,7 @@ var
   prev_line_properties, properties: TNEDLineProperties;
   i: Integer;
 begin
-  if Change.Kind <> dcReload then begin
+  if Change.Kind <> dcLoad then begin
 //    if Change.Position.Line > 0 then
 //      prev_line_properties := FEditorControl.Document.LineProperties[Change.Position.Line - 1]
 //    else
@@ -3332,7 +3332,7 @@ begin
     //Application.ProcessMessages;
   end;
   //
-  if Change.Kind = dcReload then begin
+  if Change.Kind = dcDocumentProperties then begin
     TNEDCustomDocumentAccess(FEditorControl.Document).NotifyProgress('Highlighting', Change.LinesRange.StartPos.Line, Change.LinesRange.EndPos.Line, 0);
     Application.ProcessMessages;
     for i := Change.LinesRange.StartPos.Line to Change.LinesRange.EndPos.Line do begin

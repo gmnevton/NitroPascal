@@ -4,7 +4,7 @@
 //
 // Author: Grzegorz Molenda
 // Created: 2024-12-27
-// Modified: 2026-12
+// Modified: 2027-01
 // All rights reserved.
 //
 
@@ -48,7 +48,8 @@ type
     //
     FKeywords: TStringList;
     FOperators: TStringList;
-    FPunctuation: TStringList;
+    FLiterals: TStringList;
+    FPunctuations: TStringList;
     //
     FBooleanLiterals: TStringList;
     FNilLiterals: TStringList;
@@ -107,7 +108,8 @@ type
     //
     property Keywords: TStringList read FKeywords;
     property Operators: TStringList read FOperators;
-    property Punctuation: TStringList read FPunctuation;
+    property Literals: TStringList read FLiterals;
+    property Punctuations: TStringList read FPunctuations;
     //
     property BooleanLiterals: TStringList read FBooleanLiterals;
     property NilLiterals: TStringList read FNilLiterals;
@@ -171,7 +173,8 @@ begin
   //
   FKeywords := TStringList.Create(True);
   FOperators := TStringList.Create;
-  FPunctuation := TStringList.Create;
+  FLiterals := TStringList.Create;
+  FPunctuations := TStringList.Create;
   //
   FBooleanLiterals := TStringList.Create;
   FNilLiterals := TStringList.Create;
@@ -197,7 +200,8 @@ begin
 //    end;
   FKeywords.Free;
   FOperators.Free;
-  FPunctuation.Free;
+  FLiterals.Free;
+  FPunctuations.Free;
   //
   FBooleanLiterals.Free;
   FNilLiterals.Free;
@@ -250,7 +254,8 @@ begin
 //    end;
   FKeywords.Clear;
   FOperators.Clear;
-  FPunctuation.Clear;
+  FLiterals.Clear;
+  FPunctuations.Clear;
   //
   FBooleanLiterals.Clear;
   FNilLiterals.Clear;
@@ -319,7 +324,8 @@ begin
 //    end;
   FKeywords.Clear;
   FOperators.Clear;
-  FPunctuation.Clear;
+  FLiterals.Clear;
+  FPunctuations.Clear;
   //
   FBooleanLiterals.Clear;
   FNilLiterals.Clear;
@@ -465,11 +471,20 @@ begin
       Root := Root.NextSibling;
     end;
   end;
-  Root := ARoot.FindNode('Punctuation', [jtArray]);
+  Root := ARoot.FindNode('Literals', [jtArray]);
   if Root <> Nil then begin
     Root := Root.FirstChild;
     while Root <> Nil do begin
-      FPunctuation.Add(Root.NodeValue);
+      FLiterals.Add(Root.NodeValue);
+      //
+      Root := Root.NextSibling;
+    end;
+  end;
+  Root := ARoot.FindNode('Punctuations', [jtArray]);
+  if Root <> Nil then begin
+    Root := Root.FirstChild;
+    while Root <> Nil do begin
+      FPunctuations.Add(Root.NodeValue);
       //
       Root := Root.NextSibling;
     end;

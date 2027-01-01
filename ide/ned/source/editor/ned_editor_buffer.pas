@@ -4,7 +4,7 @@
 //
 // Author: Grzegorz Molenda
 // Created: 2024-12-27
-// Modified: 2026-06
+// Modified: 2027-01
 // All rights reserved.
 //
 
@@ -280,9 +280,9 @@ type
     constructor Create(const ADocument: TNEDCustomDocument); reintroduce;
     destructor Destroy; override;
     //
-    procedure AnalyzeDocument(ADocument: TNEDCustomDocument);
-    procedure AnalyzeRange(ADocument: TNEDCustomDocument; ALineFrom, ALineTo: Integer);
-    procedure AnalyzeLine(ADocument: TNEDCustomDocument; ALine: Integer; AInState: TNEDParserState); //; out AAnalysis: TNEDLineAnalysis);
+    procedure AnalyzeDocument; //(ADocument: TNEDCustomDocument);
+    procedure AnalyzeRange({ADocument: TNEDCustomDocument;} ALineFrom, ALineTo: Integer);
+    procedure AnalyzeLine({ADocument: TNEDCustomDocument;} ALine: Integer; AInState: TNEDParserState); //; out AAnalysis: TNEDLineAnalysis);
     //
     property Lexer: TNEDLexer read FLexer;
     property Texer: TNEDTexer read FTexer;
@@ -484,6 +484,7 @@ type
     procedure Clear;
     //
     procedure LoadFromFile(const FileName: TNEDString);
+    procedure Analyze;
     procedure Reload;
     procedure SaveToFile;
     procedure SaveToFileAs(const FileName: TNEDString);
@@ -1059,6 +1060,7 @@ begin
   FPieces.Add(Piece);
 
   Include(FFlags, lfDirty);
+  Include(FFlags, lfSyntaxDirty);
   Include(FFlags, lfModified);
 
   UpdateLength;
@@ -1069,6 +1071,7 @@ begin
   FPieces.InsertPiece(Position, Piece);
 
   Include(FFlags, lfDirty);
+  Include(FFlags, lfSyntaxDirty);
   Include(FFlags, lfModified);
 
   UpdateLength;
@@ -1079,6 +1082,7 @@ begin
   FPieces.DeleteRange(Position, Count, Trim);
 
   Include(FFlags, lfDirty);
+  Include(FFlags, lfSyntaxDirty);
   Include(FFlags, lfModified);
 
   UpdateLength;
@@ -1123,7 +1127,7 @@ end;
 
 { TNEDDocumentAnalyzer }
 
-constructor TNEDDocumentAnalyzer.Create;
+constructor TNEDDocumentAnalyzer.Create(const ADocument: TNEDCustomDocument);
 begin
   inherited Create;
   FDocument := ADocument;
@@ -1141,18 +1145,18 @@ begin
   inherited;
 end;
 
-procedure TNEDDocumentAnalyzer.AnalyzeDocument(ADocument: TNEDCustomDocument);
+procedure TNEDDocumentAnalyzer.AnalyzeDocument; //(ADocument: TNEDCustomDocument);
 begin
-  AnalyzeRange(ADocument, 0, ADocument.LinesCount - 1);
+  AnalyzeRange({FDocument,} 0, FDocument.LinesCount - 1);
 end;
 
-procedure TNEDDocumentAnalyzer.AnalyzeRange(ADocument: TNEDCustomDocument; ALineFrom, ALineTo: Integer);
+procedure TNEDDocumentAnalyzer.AnalyzeRange({ADocument: TNEDCustomDocument;} ALineFrom, ALineTo: Integer);
 var
   State: TNEDParserState;
   I: Integer;
 begin
   if ALineFrom > 0 then
-    State := ADocument.LineProperties[ALineFrom - 1].Analysis.Context.OutState
+    State := FDocument.LineProperties[ALineFrom - 1].Analysis.Context.OutState
   else
     State := TNEDParser.InitialState;
   //
@@ -1162,8 +1166,8 @@ begin
       FDocument.NotifyProgress('Analyzing', ALineFrom, ALineTo, 0);
       Application.ProcessMessages;
       for I := ALineFrom to ALineTo do begin
-        AnalyzeLine(ADocument, I, State);
-        State := ADocument.LineProperties[I].Analysis.Context.OutState;
+        AnalyzeLine({FDocument,} I, State);
+        State := FDocument.LineProperties[I].Analysis.Context.OutState;
         FDocument.NotifyProgress('Analyzing', ALineFrom, ALineTo, I);
         Application.ProcessMessages;
       end;
@@ -1176,28 +1180,29 @@ begin
   end;
 end;
 
-procedure TNEDDocumentAnalyzer.AnalyzeLine(ADocument: TNEDCustomDocument; ALine: Integer; AInState: TNEDParserState); //; out AAnalysis: TNEDLineAnalysis);
+procedure TNEDDocumentAnalyzer.AnalyzeLine({ADocument: TNEDCustomDocument;} ALine: Integer; AInState: TNEDParserState); //; out AAnalysis: TNEDLineAnalysis);
 var
   Props: TNEDLineProperties;
   LineText: TNEDString;
 //  Context: TNEDLineContext;
   Analysis: TNEDLineAnalysis;
 begin
-  Props := ADocument.LineProperties[ALine];
+  Props := FDocument.LineProperties[ALine];
   // lfDirty - requires layout recalculation
   // lfSyntaxDirty - requires syntax reparse
-  if not (lfDirty in Props.FFlags) or not (lfSyntaxDirty in Props.FFlags) then
+  if {not (lfDirty in Props.Flags) or }not (lfSyntaxDirty in Props.Flags) then
     Exit;
 
-  LineText := ADocument.GetLineText(ALine);
+  LineText := FDocument.GetLineText(ALine);
   FTexer.SetText(ALine, LineText, AInState.Lexical);
   FTexer.Tex;
   AInState.Lexical := FTexer.Lexer.State;
 
   try
-    FParser.ParseRange(LineText, FTexer.Tokens.List, 0, Length(LineText), AInState, Analysis);
+    FParser.ParseRange(ALine, LineText, FTexer.Tokens.List, 0, Length(LineText), AInState, Analysis);
     Props.Analysis := Analysis; // make a copy of properties
     Props.Analysis.Tokens.Assign(FTexer.Tokens.List);
+    Exclude(Props.FFlags, lfSyntaxDirty);
   finally
     Analysis.Free;
   end;
@@ -1788,7 +1793,7 @@ end;
 
 procedure TNEDCustomDocument.RebuildLinesContext(const AStartLine, AEndLine: Integer);
 begin
-  FDocumentAnalyzer.AnalyzeRange(Self, AStartLine, AEndLine);
+  FDocumentAnalyzer.AnalyzeRange({Self,} AStartLine, AEndLine);
 end;
 
 procedure TNEDCustomDocument.MarkModified;
@@ -1986,10 +1991,16 @@ begin
   end;
 end;
 
+procedure TNEDCustomDocument.Analyze;
+begin
+  FDocumentAnalyzer.AnalyzeDocument; //(Self);
+  NotifyObservers(TNEDTextRange.LineColumn(0, 0, FLines.Count - 1, 0), dcDocumentProperties, opNone, 0, FLength);
+end;
+
 procedure TNEDCustomDocument.Reload;
 begin
-//  NotifyObservers(TNEDTextRange.LineColumn(0, 0, FLines.Count - 1, 0), dcDocumentProperties, opNone, 0, FLength);
-  FDocumentAnalyzer.AnalyzeDocument(Self);
+  LoadFromFile(FFilePath);
+  FDocumentAnalyzer.AnalyzeDocument; //(Self);
   NotifyObservers(TNEDTextRange.LineColumn(0, 0, FLines.Count - 1, 0), dcReload, opNone, 0, FLength);
 end;
 

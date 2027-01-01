@@ -4,7 +4,7 @@
 //
 // Author: Grzegorz Molenda
 // Created: 2024-12-27
-// Modified: 2026-10
+// Modified: 2027-01
 // All rights reserved.
 //
 
@@ -81,9 +81,8 @@ type
   TNEDStructuralFrame = packed record
     Kind: TNEDStructuralFrameKindEnum;
     Name: TNEDString;
+    Location: TNEDSourceLocation;
     ScopeID: Cardinal;
-    StartLine: Integer;
-    StartColumn: Integer;
   end;
 
   TNEDStructuralStack = packed record
@@ -174,6 +173,8 @@ type
     Declaration: TNEDSourceLocation;
     OwnerScope: TNEDScope;
     OwnerSymbol: TNEDSymbol;
+    //
+    destructor Destroy; override;
   end;
 
   TNEDScope = class
@@ -184,6 +185,8 @@ type
 
     Parent: TNEDScope;
     OwnerSymbol: TNEDSymbol;
+    //
+    destructor Destroy; override;
   end;
 
   TNEDSemanticState = packed record
@@ -305,9 +308,11 @@ type
     //
     procedure Clear;
     //
-    procedure AddElement(const AKind: TNEDCodeElementKindEnum; const AStartOffset, ALength: Integer);
-    procedure AddDeclaration(const ASymbolID: Cardinal; const AStartOffset, ALength: Integer);
-    procedure AddReference(const ASymbolID: Cardinal; const AStartOffset, ALength: Integer);
+    function ContainsDeclaration(const ASymbolID: Cardinal): Boolean;
+    //
+    procedure AddElement(const AKind: TNEDCodeElementKindEnum; const ALocation: TNEDSourceLocation);
+    procedure AddDeclaration(const ASymbolID: Cardinal; const ALocation: TNEDSourceLocation);
+    procedure AddReference(const ASymbolID: Cardinal; const ALocation: TNEDSourceLocation);
   end;
 
 //  TNEDCursorPosition = record
@@ -346,7 +351,8 @@ type
     pkrStatement,
     pkrOperator,
     pkrLiteral,
-    pkrStructural
+    pkrStructural,
+    pkrProcedure
   );
 
   TNEDParserKeywordActionEnum = (
@@ -444,28 +450,33 @@ type
     function GetTokenText(const AText: TNEDString; const AToken: TNEDTextToken): TNEDString;
     function IsToken(const AText: TNEDString; const AToken: TNEDTextToken; const AValue: TNEDString): Boolean;
     function IsTokenKind(const AToken: TNEDTextToken; const AKind: TNEDTextTokenKindEnum): Boolean;
-    function TokenLocation(const AText: TNEDString; const AToken: TNEDTextToken): TNEDSourceLocation;
-    function TokenRange(const AText: TNEDString; const AToken: TNEDTextToken): TNEDSourceRange;
+    function TokenLocation(const ALine: Integer; const AToken: TNEDTextToken): TNEDSourceLocation;
+    function TokenRange(const ALine: Integer; const AToken: TNEDTextToken): TNEDSourceRange;
     function IsInsideRange(const AToken: TNEDTextToken; const AStartOffset, AEndOffset: Integer): Boolean;
+    function IsTokenOfComplexType(const ALine: Integer; const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis; out ComplexTypeKind: TNEDParserKeywordRoleEnum): Boolean;
     function GetFrameScopeKind(const AKind: TNEDStructuralFrameKindEnum): TNEDScopeKindEnum;
     function GetDeclarationSymbolKind(const AKind: TNEDStructuralFrameKindEnum): TNEDSymbolKindEnum;
     function CreateScopeID(const AParentScopeID: Cardinal; const AFrame: TNEDStructuralFrame): Cardinal;
     function CalculateStateID(const AState: TNEDParserState): Cardinal;
     function DeclarationKindToSymbolKind(const AKind: TNEDDeclarationKindEnum): TNEDSymbolKindEnum;
+    function TokenKindToSymbolKind(const AKind: TNEDTextTokenKindEnum): TNEDSymbolKindEnum;
     //
-    procedure PushFrame(var AState: TNEDParserState; const AKind: TNEDStructuralFrameKindEnum; const AName: TNEDString; const ALine, AColumn: Integer);
+    procedure PushFrame(var AState: TNEDParserState; const AKind: TNEDStructuralFrameKindEnum; const AName: TNEDString; const ALocation: TNEDSourceLocation);
     procedure PopFrame(var AState: TNEDParserState);
-    procedure ProcessKeyword(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
-    procedure ProcessIdentifier(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
-    procedure ProcessOperator(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
-    procedure ProcessToken(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+    procedure ProcessKeyword(const ALine: Integer; const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+    procedure ProcessIdentifier(const ALine: Integer; const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+    procedure ProcessOperator(const ALine: Integer; const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+    procedure ProcessToken(const ALine: Integer; const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
     procedure UpdateExpectation(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState);
     //
-    function CreateScope(const AParentScopeID: Cardinal; const AFrameKind: TNEDStructuralFrameKindEnum; const AKind: TNEDScopeKindEnum; const AName: TNEDString; const ALocation: TNEDSourceLocation): TNEDScope;
+    function CreateScope(const AParentScopeID: Cardinal; const AKind: TNEDScopeKindEnum; const AName: TNEDString; const AFrame: TNEDStructuralFrame): TNEDScope; //; const ALocation: TNEDSourceLocation): TNEDScope;
     function FindScope(const AScopeID: Cardinal): TNEDScope;
     function FindSymbol(const AScopeID: Cardinal; const AName: TNEDString): TNEDSymbol;
     function AddSymbol(const AScopeID: Cardinal; const AName: TNEDString; const AKind: TNEDSymbolKindEnum; const ADeclaration: TNEDSourceLocation): TNEDSymbol;
     function ResolveSymbol(const AScopeID: Cardinal; const AName: TNEDString): TNEDSymbol;
+    //
+    function ContainsDeclaration(const AScopeID: Cardinal; const AName: TNEDString; const AAnalysis: TNEDLineAnalysis): Boolean;
+    //function FindDeclaration(const AName: String): ;
   public
     constructor Create;
     destructor Destroy; override;
@@ -474,7 +485,7 @@ type
     //
     class function InitialState: TNEDParserState; static;
     //
-    procedure ParseRange(const AText: TNEDString; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; out AAnalysis: TNEDLineAnalysis);
+    procedure ParseRange(const ALine: Integer; const AText: TNEDString; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; out AAnalysis: TNEDLineAnalysis);
     function StatesEqual(const ALeft, ARight: TNEDParserState): Boolean;
     //
     property Config: TNEDParserConfig read FConfig;
@@ -571,6 +582,26 @@ begin
   Result := FFrames[AIndex];
 end;
 
+{ TNEDSymbol }
+
+destructor TNEDSymbol.Destroy;
+begin
+  Name := '';
+  OwnerScope := Nil;
+  OwnerSymbol := Nil;
+  inherited;
+end;
+
+{ TNEDScope }
+
+destructor TNEDScope.Destroy;
+begin
+  Name := '';
+  Parent := Nil;
+  OwnerSymbol := Nil;
+  inherited;
+end;
+
 { TNEDSemanticModel }
 
 constructor TNEDSemanticModel.Create;
@@ -660,7 +691,7 @@ begin
   for I := 0 to FSymbols.Count - 1 do begin
     Symbol := FSymbols[I];
 
-    if (Symbol.OwnerScope <> nil) and (Symbol.OwnerScope.ID = AScopeID) and SameText(String(Symbol.Name), String(AName)) then
+    if (Symbol.OwnerScope <> Nil) and (Symbol.OwnerScope.ID = AScopeID) and SameText(String(Symbol.Name), String(AName)) then
       Exit(Symbol);
   end;
 end;
@@ -773,47 +804,58 @@ begin
   SetLength(References, 0);
 end;
 
-procedure TNEDLineAnalysis.AddElement(const AKind: TNEDCodeElementKindEnum; const AStartOffset, ALength: Integer);
+function TNEDLineAnalysis.ContainsDeclaration(const ASymbolID: Cardinal): Boolean;
+var
+  Symbol: TNEDSymbol;
+  I: Integer;
+begin
+  Result := False;
+  for I := 0 to High(Declarations) do begin
+    if Declarations[I].SymbolID = Symbol.ID then
+      Exit(True);
+  end;
+end;
+
+procedure TNEDLineAnalysis.AddElement(const AKind: TNEDCodeElementKindEnum; const ALocation: TNEDSourceLocation);
 var
   N: Integer;
 begin
-  if ALength <= 0 then
+  if ALocation.Length <= 0 then
     Exit;
 
   N := Length(Elements);
   SetLength(Elements, N + 1);
   Elements[N].Kind := AKind;
-  Elements[N].SourceRange.StartPos.Line := 0;
-  Elements[N].SourceRange.StartPos.Column := AStartOffset;
-  Elements[N].SourceRange.StartPos.Length := ALength;
-  Elements[N].SourceRange.EndPos := Elements[N].SourceRange.StartPos;
-  Inc(Elements[N].SourceRange.EndPos.Column, ALength);
+  Elements[N].SourceRange.StartPos := ALocation;
+  Elements[N].SourceRange.EndPos := ALocation;
+  Inc(Elements[N].SourceRange.EndPos.Column, ALocation.Length);
+  Elements[N].SourceRange.EndPos.Length := 0;
 end;
 
-procedure TNEDLineAnalysis.AddDeclaration(const ASymbolID: Cardinal; const AStartOffset, ALength: Integer);
+procedure TNEDLineAnalysis.AddDeclaration(const ASymbolID: Cardinal; const ALocation: TNEDSourceLocation);
 var
   N: Integer;
 begin
   N := Length(Declarations);
   SetLength(Declarations, N + 1);
   Declarations[N].SymbolID := ASymbolID;
-  Declarations[N].SourceRange.StartPos.Column := AStartOffset;
-  Declarations[N].SourceRange.StartPos.Length := ALength;
-  Declarations[N].SourceRange.EndPos := Declarations[N].SourceRange.StartPos;
-  Inc(Declarations[N].SourceRange.EndPos.Column, ALength);
+  Declarations[N].SourceRange.StartPos := ALocation;
+  Declarations[N].SourceRange.EndPos := ALocation;
+  Inc(Declarations[N].SourceRange.EndPos.Column, ALocation.Length);
+  Declarations[N].SourceRange.EndPos.Length := 0;
 end;
 
-procedure TNEDLineAnalysis.AddReference(const ASymbolID: Cardinal; const AStartOffset, ALength: Integer);
+procedure TNEDLineAnalysis.AddReference(const ASymbolID: Cardinal; const ALocation: TNEDSourceLocation);
 var
   N: Integer;
 begin
   N := Length(References);
   SetLength(References, N + 1);
   References[N].SymbolID := ASymbolID;
-  References[N].SourceRange.StartPos.Column := AStartOffset;
-  References[N].SourceRange.StartPos.Length := ALength;
-  References[N].SourceRange.EndPos := References[N].SourceRange.StartPos;
-  Inc(References[N].SourceRange.EndPos.Column, ALength);
+  References[N].SourceRange.StartPos := ALocation;
+  References[N].SourceRange.EndPos := ALocation;
+  Inc(References[N].SourceRange.EndPos.Column, ALocation.Length);
+  References[N].SourceRange.EndPos.Length := 0;
 end;
 
 { TNEDEditorParserKeyword }
@@ -1493,7 +1535,7 @@ begin
   Result.StateID := 0;
 end;
 
-procedure TNEDParser.ParseRange(const AText: TNEDString; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; out AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ParseRange(const ALine: Integer; const AText: TNEDString; const ATokens: TNEDTextTokenList; const AStartOffset, AEndOffset: Integer; const AInState: TNEDParserState; out AAnalysis: TNEDLineAnalysis);
 var
   I: Integer;
   Frame: TNEDStructuralFrame;
@@ -1515,7 +1557,7 @@ begin
     if not IsInsideRange(Token, AStartOffset, AEndOffset) then
       Continue;
 
-    ProcessToken(AText, Token, State, AAnalysis);
+    ProcessToken(ALine, AText, Token, State, AAnalysis);
   end;
 
   State.Structural.CurrentConstruct := sfkUnknown;
@@ -1627,11 +1669,14 @@ begin
     if LFrame.ScopeID <> RFrame.ScopeID then
       Exit;
 
-    if LFrame.StartLine <> RFrame.StartLine then
+    if LFrame.Location.Line <> RFrame.Location.Line then
       Exit;
 
-    if LFrame.StartColumn <> RFrame.StartColumn then
+    if LFrame.Location.Column <> RFrame.Location.Column then
       Exit;
+
+    //if LFrame.Location.Length <> RFrame.Location.Length then // not sure if this is needed, so commented for now
+    //  Exit;
   end;
 
   { Semantic state }
@@ -1665,30 +1710,31 @@ begin
   Result := AToken.Kind = AKind;
 end;
 
-function TNEDParser.TokenLocation(const AText: TNEDString; const AToken: TNEDTextToken): TNEDSourceLocation;
-var
-  I: Integer;
+//function TNEDParser.TokenLocation(const ALine: Integer; const AText: TNEDString; const AToken: TNEDTextToken): TNEDSourceLocation;
+function TNEDParser.TokenLocation(const ALine: Integer; const AToken: TNEDTextToken): TNEDSourceLocation;
+//var
+//  I: Integer;
 begin
-  Result.Line := 1;
-  Result.Column := 1;
+  Result.Line := ALine;
+  Result.Column := AToken.Offset;
   Result.Length := AToken.Length;
 
-  if AToken.Offset <= 1 then
-    Exit;
+//  if AToken.Offset <= 1 then
+//    Exit;
 
-  for I := 1 to AToken.Offset - 1 do begin
-    if AText[I] = #10 then begin
-      Inc(Result.Line);
-      Result.Column := 1;
-    end
-    else
-      Inc(Result.Column);
-  end;
+//  for I := 1 to AToken.Offset - 1 do begin
+//    if AText[I] = #10 then begin
+//      Inc(Result.Line);
+//      Result.Column := 1;
+//    end
+//    else
+//      Inc(Result.Column);
+//  end;
 end;
 
-function TNEDParser.TokenRange(const AText: TNEDString; const AToken: TNEDTextToken): TNEDSourceRange;
+function TNEDParser.TokenRange(const ALine: Integer; const AToken: TNEDTextToken): TNEDSourceRange;
 begin
-  Result.StartPos := TokenLocation(AText, AToken);
+  Result.StartPos := TokenLocation(ALine, AToken);
   Result.EndPos := Result.StartPos;
 
   Inc(Result.EndPos.Column, AToken.Length);
@@ -1702,6 +1748,13 @@ begin
   TokenEnd := AToken.Offset + AToken.Length - 1;
 
   Result := (AToken.Offset <= AEndOffset) and (TokenEnd >= AStartOffset);
+end;
+
+function TNEDParser.IsTokenOfComplexType(const ALine: Integer; const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis;
+  out ComplexTypeKind: TNEDParserKeywordRoleEnum): Boolean;
+begin
+  ComplexTypeKind := pkrOther;
+
 end;
 
 function TNEDParser.GetFrameScopeKind(const AKind: TNEDStructuralFrameKindEnum): TNEDScopeKindEnum;
@@ -1783,10 +1836,10 @@ begin
     H := H * 16777619;
   end;
 
-  H := H xor Cardinal(AFrame.StartLine);
+  H := H xor Cardinal(AFrame.Location.Line);
   H := H * 16777619;
 
-  H := H xor Cardinal(AFrame.StartColumn);
+  H := H xor Cardinal(AFrame.Location.Column);
   H := H * 16777619;
 
   if H = 0 then
@@ -1865,8 +1918,8 @@ begin
     AddValue(Ord(Frame.Kind));
     AddString(Frame.Name);
     AddValue(Frame.ScopeID);
-    AddValue(Cardinal(Frame.StartLine));
-    AddValue(Cardinal(Frame.StartColumn));
+    AddValue(Cardinal(Frame.Location.Line));
+    AddValue(Cardinal(Frame.Location.Column));
   end;
 
   { Semantic state }
@@ -1898,19 +1951,32 @@ begin
   end;
 end;
 
-procedure TNEDParser.PushFrame(var AState: TNEDParserState; const AKind: TNEDStructuralFrameKindEnum; const AName: TNEDString; const ALine, AColumn: Integer);
+function TNEDParser.TokenKindToSymbolKind(const AKind: TNEDTextTokenKindEnum): TNEDSymbolKindEnum;
+begin
+  case AKind of
+    ttkIdentifier      : Result := symType;
+    ttkString          : Result := symType;
+    //ttkNumber          : Result := symVariable;
+    ttkDirective       : Result := symParameter;
+    ttkDirectiveKeyword: Result := symParameter;
+    ttkCompilerVariable: Result := symParameter;
+  else
+    Result := symUnknown;
+  end;
+end;
+
+procedure TNEDParser.PushFrame(var AState: TNEDParserState; const AKind: TNEDStructuralFrameKindEnum; const AName: TNEDString; const ALocation: TNEDSourceLocation);
 var
   Frame: TNEDStructuralFrame;
   ParentScopeID: Cardinal;
   ScopeKind: TNEDScopeKindEnum;
-  Location: TNEDSourceLocation;
+//  Location: TNEDSourceLocation;
   Scope: TNEDScope;
 begin
   Frame := Default(TNEDStructuralFrame); // not FillChar
   Frame.Kind := AKind;
   Frame.Name := AName;
-  Frame.StartLine := ALine;
-  Frame.StartColumn := AColumn;
+  Frame.Location := ALocation;
 
   //Frame.ScopeID := CreateScopeID(ParentScopeID, Frame);
 
@@ -1918,11 +1984,11 @@ begin
   ScopeKind := GetFrameScopeKind(AKind);
 
   if ScopeKind <> skUnknown then begin
-    Location := Default(TNEDSourceLocation);
-    Location.Line := ALine;
-    Location.Column := AColumn;
+//    Location := Default(TNEDSourceLocation);
+//    Location.Line := ALine;
+//    Location.Column := AColumn;
 
-    Scope := CreateScope(ParentScopeID, AKind, ScopeKind, AName, Location);
+    Scope := CreateScope(ParentScopeID, ScopeKind, AName, Frame);
     Frame.ScopeID := Scope.ID;
     AState.Semantic.CurrentScopeID := Scope.ID;
   end
@@ -1965,7 +2031,7 @@ begin
   AState.Structural.Expectation := peNone;
 end;
 
-procedure TNEDParser.ProcessKeyword(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ProcessKeyword(const ALine: Integer; const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
 var
   Name: TNEDString;
   Keyword: TNEDParserKeyword;
@@ -1984,7 +2050,7 @@ begin
   if Keyword = Nil then
     Exit;
 
-  Location := TokenLocation(AText, AToken);
+  Location := TokenLocation(ALine, AToken);
 
   // apply keyword-specific context flags
   AAnalysis.Context.Flags := AAnalysis.Context.Flags + Keyword.ContextFlags;
@@ -1992,10 +2058,10 @@ begin
   case Keyword.Action of
     // open a structural frame
     pkaOpenFrame: begin
-      PushFrame(AState, Keyword.Kind, '', Location.Line, Location.Column);
+      PushFrame(AState, Keyword.Kind, Name, Location);
       Include(AAnalysis.Context.Flags, lcfOpensScope);
       if Keyword.Role = pkrType then
-        AAnalysis.AddElement(cekType, AToken.Offset, AToken.Length);
+        AAnalysis.AddElement(cekType, TNEDSourceLocation.Create(ALine, AToken.Offset, AToken.Length));
     end;
 
     // start a pending procedure/function declaration
@@ -2012,7 +2078,7 @@ begin
     pkaBeginBlock: begin
       if AState.Structural.PendingConstruct in [sfkProcedure, sfkFunction] then begin
         SymbolID := AState.Semantic.CurrentSymbolID;
-        PushFrame(AState, AState.Structural.PendingConstruct, AState.Structural.PendingName, AState.Structural.PendingStartLine, AState.Structural.PendingStartColumn);
+        PushFrame(AState, AState.Structural.PendingConstruct, AState.Structural.PendingName, TNEDSourceLocation.Create(AState.Structural.PendingStartLine, AState.Structural.PendingStartColumn));
 
         // Associate the newly created procedure/function scope with its declaration symbol
         Scope := FindScope(AState.Semantic.CurrentScopeID);
@@ -2028,7 +2094,7 @@ begin
         Include(AAnalysis.Context.Flags, lcfOpensScope);
       end;
 
-      PushFrame(AState, Keyword.Kind, '', Location.Line, Location.Column);
+      PushFrame(AState, Keyword.Kind, Name, Location);
       Include(AAnalysis.Context.Flags, lcfOpensScope);
     end;
 
@@ -2060,7 +2126,7 @@ begin
     // else branch
     pkaElse: begin
       if AState.Structural.Stack.Contains(sfkIf) then begin
-        PushFrame(AState, Keyword.Kind, '', Location.Line, Location.Column);
+        PushFrame(AState, Keyword.Kind, Name, Location);
       end;
     end;
 
@@ -2332,7 +2398,7 @@ begin
 *)
 end;
 
-procedure TNEDParser.ProcessIdentifier(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ProcessIdentifier(const ALine: Integer; const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
 var
   Name: TNEDString;
   Symbol: TNEDSymbol;
@@ -2343,15 +2409,11 @@ begin
     if AState.Structural.PendingName = '' then begin
       AState.Structural.PendingName := Name;
 
-      Symbol := AddSymbol(AState.Semantic.CurrentScopeID, Name, DeclarationKindToSymbolKind(AState.Structural.PendingDeclarationKind), TokenLocation(AText, AToken));
-      if Symbol <> Nil then begin
-        AState.Semantic.CurrentSymbolID := Symbol.ID;
-
-        AAnalysis.AddDeclaration(Symbol.ID, AToken.Offset, AToken.Length);
-      end;
-
-      AAnalysis.AddElement(cekDeclaration, AToken.Offset, AToken.Length);
-
+      Symbol := AddSymbol(AState.Semantic.CurrentScopeID, Name, DeclarationKindToSymbolKind(AState.Structural.PendingDeclarationKind), TokenLocation(ALine, AToken));
+      Assert(Symbol <> Nil);
+      AState.Semantic.CurrentSymbolID := Symbol.ID;
+      AAnalysis.AddDeclaration(Symbol.ID, TNEDSourceLocation.Create(ALine, AToken.Offset, AToken.Length));
+      AAnalysis.AddElement(cekDeclaration, TNEDSourceLocation.Create(ALine, AToken.Offset, AToken.Length));
       Include(AAnalysis.Context.Flags, lcfContainsDeclaration);
       Exit;
     end;
@@ -2364,31 +2426,47 @@ begin
     ndkProperty,
     ndkField,
     ndkParameter: begin
-      AAnalysis.AddElement(cekDeclaration, AToken.Offset, AToken.Length);
+      AAnalysis.AddElement(cekDeclaration, TNEDSourceLocation.Create(ALine, AToken.Offset, AToken.Length));
       Include(AAnalysis.Context.Flags, lcfContainsDeclaration);
       AState.Structural.Expectation := peNone;
       Exit;
     end;
-
   end;
 
   if AState.Structural.Expectation = peType then begin
-    AAnalysis.AddElement(cekType, AToken.Offset, AToken.Length);
+    AAnalysis.AddElement(cekType, TNEDSourceLocation.Create(ALine, AToken.Offset, AToken.Length));
     AState.Structural.Expectation := peNone;
     Exit;
   end;
 
-  AAnalysis.AddElement(cekReference, AToken.Offset, AToken.Length);
-  Include(AAnalysis.Context.Flags, lcfContainsReference);
+  // we must decide of what type of identifier is this, probably it's a declaration,
+  // if there is no identifier of this name already declared,
+  // but this must be checked and not just assumed
+  if not ContainsDeclaration(AState.Semantic.CurrentScopeID, Name, AAnalysis) then begin
+//    AAnalysis.AddDeclaration(cekReference, TNEDSourceLocation.Create(ALine, AToken.Offset, AToken.Length));
+//    Include(AAnalysis.Context.Flags, lcfContainsReference);
+    Symbol := AddSymbol(AState.Semantic.CurrentScopeID, Name, TokenKindToSymbolKind(AToken.Kind), TokenLocation(ALine, AToken));
+    Assert(Symbol <> Nil);
+    AState.Semantic.CurrentSymbolID := Symbol.ID;
+    AAnalysis.AddDeclaration(Symbol.ID, TNEDSourceLocation.Create(ALine, AToken.Offset, AToken.Length));
+    AAnalysis.AddElement(cekDeclaration, TNEDSourceLocation.Create(ALine, AToken.Offset, AToken.Length));
+    Include(AAnalysis.Context.Flags, lcfContainsDeclaration);
+  end
+  else begin
+    // @TODO: implement this
+    //Declaration := FindDeclaration(Name);
+    //AAnalysis.AddReference(Declaration.ID, TNEDSourceLocation.Create(ALine, AToken.Offset, AToken.Length));
+    Include(AAnalysis.Context.Flags, lcfContainsReference);
+  end;
 end;
 
-procedure TNEDParser.ProcessOperator(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ProcessOperator(const ALine: Integer; const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
 var
   S: TNEDString;
 begin
   S := GetTokenText(AText, AToken);
 
-  AAnalysis.AddElement(cekToken, AToken.Offset, AToken.Length);
+  AAnalysis.AddElement(cekToken, TNEDSourceLocation.Create(ALine, AToken.Offset, AToken.Length));
 
   if S = ':' then begin
     AState.Structural.Expectation := peType;
@@ -2449,24 +2527,26 @@ begin
   AState.Structural.Expectation := peExpression;
 end;
 
-procedure TNEDParser.ProcessToken(const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+procedure TNEDParser.ProcessToken(const ALine: Integer; const AText: TNEDString; const AToken: TNEDTextToken; var AState: TNEDParserState; var AAnalysis: TNEDLineAnalysis);
+var
+  ComplexTypeKind: TNEDParserKeywordRoleEnum;
 begin
   case AToken.Kind of
     ttkKeyword: begin
-      ProcessKeyword(AText, AToken, AState, AAnalysis);
+      ProcessKeyword(ALine, AText, AToken, AState, AAnalysis);
     end;
 
     ttkIdentifier: begin
-      ProcessIdentifier(AText, AToken, AState, AAnalysis);
+        ProcessIdentifier(ALine, AText, AToken, AState, AAnalysis);
     end;
 
     ttkOperator: begin
-      ProcessOperator(AText, AToken, AState, AAnalysis);
+      ProcessOperator(ALine, AText, AToken, AState, AAnalysis);
     end;
 
     ttkNumber,
     ttkString: begin
-      AAnalysis.AddElement(cekExpression, AToken.Offset, AToken.Length);
+      AAnalysis.AddElement(cekExpression, TNEDSourceLocation.Create(ALine, AToken.Offset, AToken.Length));
       Include(AAnalysis.Context.Flags, lcfContainsExpression);
       UpdateExpectation(AText, AToken, AState);
     end;
@@ -2490,19 +2570,11 @@ begin
   end;
 end;
 
-function TNEDParser.CreateScope(const AParentScopeID: Cardinal; const AFrameKind: TNEDStructuralFrameKindEnum; const AKind: TNEDScopeKindEnum; const AName: TNEDString; const ALocation: TNEDSourceLocation): TNEDScope;
+function TNEDParser.CreateScope(const AParentScopeID: Cardinal; const AKind: TNEDScopeKindEnum; const AName: TNEDString; const AFrame: TNEDStructuralFrame): TNEDScope;
 var
-  Frame: TNEDStructuralFrame;
   ScopeID: Cardinal;
 begin
-  Frame := Default(TNEDStructuralFrame);
-
-  Frame.Kind := AFrameKind;
-  Frame.Name := AName;
-  Frame.StartLine := ALocation.Line;
-  Frame.StartColumn := ALocation.Column;
-
-  ScopeID := CreateScopeID(AParentScopeID, Frame);
+  ScopeID := CreateScopeID(AParentScopeID, AFrame);
   Result := FSemanticModel.AddScope(ScopeID, AParentScopeID, AKind, AName);
 end;
 
@@ -2524,6 +2596,18 @@ end;
 function TNEDParser.ResolveSymbol(const AScopeID: Cardinal; const AName: TNEDString): TNEDSymbol;
 begin
   Result := FSemanticModel.ResolveSymbol(AScopeID, AName);
+end;
+
+function TNEDParser.ContainsDeclaration(const AScopeID: Cardinal; const AName: TNEDString; const AAnalysis: TNEDLineAnalysis): Boolean;
+var
+  Symbol: TNEDSymbol;
+begin
+  Result := False;
+  Symbol := FSemanticModel.FindSymbol(AScopeID, AName);
+  if Symbol = Nil then
+    Exit;
+
+  Result := AAnalysis.ContainsDeclaration(Symbol.ID);
 end;
 
 end.
